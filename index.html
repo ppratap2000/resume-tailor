@@ -228,7 +228,33 @@ th{font-size:13px;color:var(--soft);font-weight:600}
 <div class="nav"><button data-go="3">Back to score</button><button data-go="2">Try another JD</button></div>
 </section>
 
-<p class="small" style="margin-top:40px">Your data stays in this browser. It leaves only when you run the AI steps, and then it goes to Claude, or to Google Gemini if you’re using your own key. Read every line before you submit: you have to defend all of it in an interview.</p>
+<style>
+.logs{margin-top:40px;background:var(--panel);border-radius:14px;padding:4px 18px}
+.logs summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:18px;flex-wrap:wrap}
+.logs summary .small{font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px 0 18px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--bg);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column}
+.stat b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:13px;color:var(--soft)}
+.dayrow{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,190px);gap:12px;align-items:center;padding:5px 0;font-size:14px}
+.dayrow .meter{margin:0}
+@media(max-width:560px){.dayrow{grid-template-columns:96px minmax(0,1fr)}.dayrow .small{grid-column:2}}
+.logs .scroll{overflow-x:auto;margin-top:8px}
+.logs td{font-size:14px;font-variant-numeric:tabular-nums}
+.logs .tag{white-space:nowrap}
+</style>
+<details class="logs" id="logBox">
+<summary>API logs and usage <span class="small" id="logSum"></span></summary>
+<div class="stats" id="logStats"></div>
+<h3 style="margin-top:4px">Requests per day, last 7 days</h3>
+<div id="logDays"></div>
+<div class="bar"><button id="logCsv">Download logs (.csv)</button><button id="logClear">Clear logs</button><a href="https://aistudio.google.com/usage" class="small">Your full Gemini usage and limits in AI Studio</a></div>
+<h3>Recent requests</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>Action</th><th>Model</th><th>Status</th><th>Time taken</th><th>Tokens in / out</th><th>Error</th></tr></thead><tbody id="logRows"></tbody></table></div>
+<p class="small">These logs cover AI requests made from this browser only, and they’re stored here too. Your official quota, rate limits and usage across all devices are in AI Studio. Claude requests are logged as well, but Claude doesn’t report token counts.</p>
+</details>
+<p class="small" style="margin-top:24px">Your data stays in this browser. It leaves only when you run the AI steps, and then it goes to Claude, or to Google Gemini if you’re using your own key. Read every line before you submit: you have to defend all of it in an interview.</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -392,9 +418,10 @@ function getSample(){
   })().finally(() => { if(!sample) samplePromise = null; });
   return samplePromise;
 }
-async function ai(prompt, onWords, onState){
+async function aiRaw(prompt, onWords, onState, meta){
   if(!sample && !LS.get('key', '')){ onState && onState('Connecting to Claude…'); await getSample(); }
   if(sample){
+    meta.p = 'Claude'; meta.m = 'Claude (default tier)'; meta.sent = true;
     try {
       const r = await sample(prompt, { modelTier: 'default', onText: ({text}) => onWords && onWords((text.match(/\S+/g) || []).length) });
       return r.text || '';
@@ -407,13 +434,66 @@ async function ai(prompt, onWords, onState){
   const key = LS.get('key', ''), model = LS.get('model', 'gemini-flash-latest');
   if(!key){ $('setBox').open = true; throw new Error('this copy is running outside Claude, so it needs a free Gemini key (box at the top). To use Claude with no key, open the app from claude.ai instead'); }
   onWords && onWords(0);
+  meta.p = 'Gemini'; meta.m = model; meta.sent = true;
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } })
   });
   const data = await res.json().catch(() => ({}));
+  meta.http = res.status;
+  const u = data.usageMetadata || {};
+  meta.tin = u.promptTokenCount || 0; meta.tout = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0); meta.tt = u.totalTokenCount || (meta.tin + meta.tout);
+  if(data.modelVersion) meta.m = data.modelVersion;
   if(!res.ok) throw new Error(res.status === 429 ? 'free-tier limit reached, wait a minute' : (data.error && data.error.message) || ('error ' + res.status));
   return ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
+}
+
+/* ---------- API logs ---------- */
+function getLogs(){ try { const v = JSON.parse(LS.get('logs', '[]')); return Array.isArray(v) ? v : []; } catch(e) { return []; } }
+function addLog(e){ const L = getLogs(); L.unshift(e); LS.set('logs', JSON.stringify(L.slice(0, 500))); renderLogs(); }
+async function ai(prompt, onWords, onState, label){
+  const meta = {}, t0 = Date.now();
+  try {
+    const out = await aiRaw(prompt, onWords, onState, meta);
+    if(meta.sent) addLog({ t: t0, p: meta.p, m: meta.m, a: label || 'AI call', ok: true, ms: Date.now() - t0, tin: meta.tin || 0, tout: meta.tout || 0, tt: meta.tt || 0, http: meta.http || 200, inC: prompt.length, outC: out.length });
+    return out;
+  } catch(e) {
+    if(meta.sent) addLog({ t: t0, p: meta.p, m: meta.m, a: label || 'AI call', ok: false, ms: Date.now() - t0, tin: meta.tin || 0, tout: meta.tout || 0, tt: meta.tt || 0, http: meta.http || 0, inC: prompt.length, outC: 0, err: String(e.message || e).slice(0, 200) });
+    throw e;
+  }
+}
+const dayKey = t => new Date(t).toLocaleDateString('en-CA');
+const nf = n => Number(n || 0).toLocaleString('en-IN');
+function renderLogs(){
+  const L = getLogs(), today = dayKey(Date.now()), T = L.filter(e => dayKey(e.t) === today);
+  const tok = a => a.reduce((s, e) => s + (e.tt || 0), 0);
+  $('logSum').textContent = T.length ? `${T.length} request${T.length > 1 ? 's' : ''} today` : 'no requests today';
+  const stats = [['Requests today', nf(T.length)], ['Tokens today', nf(tok(T))], ['Errors today', nf(T.filter(e => !e.ok).length)], ['Requests, all time', nf(L.length)]];
+  const S = $('logStats'); S.replaceChildren();
+  for(const [k, v] of stats){ const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = v; const sp = document.createElement('span'); sp.textContent = k; d.append(b, sp); S.append(d); }
+  const days = []; for(let i = 6; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
+  const rows = days.map(d => { const k = dayKey(d.getTime()), a = L.filter(e => dayKey(e.t) === k); return { lab: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }), n: a.length, tk: tok(a), er: a.filter(e => !e.ok).length }; });
+  const mx = Math.max(1, ...rows.map(r => r.n)), D = $('logDays'); D.replaceChildren();
+  for(const r of rows){
+    const w = document.createElement('div'); w.className = 'dayrow';
+    const l = document.createElement('span'); l.textContent = r.lab;
+    const m = document.createElement('div'); m.className = 'meter'; const i = document.createElement('i'); i.style.width = (r.n / mx * 100) + '%'; i.style.background = r.er ? 'var(--amber)' : 'var(--blue)'; m.append(i);
+    const v = document.createElement('span'); v.className = 'small'; v.textContent = r.n ? `${r.n} req · ${nf(r.tk)} tokens${r.er ? ' · ' + r.er + ' failed' : ''}` : '0';
+    w.append(l, m, v); D.append(w);
+  }
+  const tb = $('logRows'); tb.replaceChildren();
+  if(!L.length){ const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 7; td.className = 'small'; td.textContent = 'No AI requests logged yet.'; tr.append(td); tb.append(tr); }
+  for(const e of L.slice(0, 50)){
+    const tr = document.createElement('tr');
+    const cells = [['Time', new Date(e.t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })], ['Action', e.a], ['Model', (e.p || '') + (e.m ? ' · ' + e.m : '')], ['Status', null], ['Time taken', (e.ms / 1000).toFixed(1) + ' s'], ['Tokens in / out', e.p === 'Gemini' ? nf(e.tin) + ' / ' + nf(e.tout) : 'n/a'], ['Error', e.err || '']];
+    for(const [lab, val] of cells){
+      const td = document.createElement('td'); td.dataset.l = lab;
+      if(val === null){ const t = document.createElement('span'); t.className = 'tag ' + (e.ok ? 'ok' : 'bad'); t.textContent = e.ok ? 'OK' + (e.http && e.http !== 200 ? ' ' + e.http : '') : 'FAILED' + (e.http ? ' ' + e.http : ''); td.append(t); }
+      else td.textContent = val;
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
 }
 function parseJSON(raw){ const a = raw.indexOf('{'), b = raw.lastIndexOf('}'); if(a < 0 || b <= a) throw new Error('unexpected AI reply'); return JSON.parse(raw.slice(a, b + 1)); }
 function loader(el, msg){ el.replaceChildren(); const w = document.createElement('span'); w.className = 'load'; const sp = document.createElement('span'); sp.className = 'spin'; const t = document.createElement('span'); t.textContent = msg; w.append(sp, t); el.append(w); return t; }
@@ -470,7 +550,7 @@ async function analyse(text, boxId, noteId, main){
   for(let i = 0; i < 4; i++){ const k = document.createElement('div'); k.className = 'skel'; k.style.width = (90 - i * 12) + '%'; box.append(k); }
   const p = `You are a senior technical recruiter in India screening a resume for this job. Be strict and honest.\n\n${facts(text)}\n\nList the job's key requirements (max 10). For each, judge the resume only: "met", "partial" or "missing". Give short evidence from the resume, and a concrete fix (what to add or rephrase if it is true, or what to learn). Return ONLY JSON:\n{"requirements":[{"requirement":"","status":"met|partial|missing","evidence":"","fix":""}],"top_fixes":["the 3 changes that would most improve shortlisting odds"]}`;
   try {
-    const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Analysing… ' + n + ' words written' : 'Analysing…'; }, m => { lt.textContent = m; }));
+    const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Analysing… ' + n + ' words written' : 'Analysing…'; }, m => { lt.textContent = m; }, main ? 'Requirement check' : 'Tailored resume check'));
     box.replaceChildren();
     if(main) analysis = d;
     const reqs = Array.isArray(d.requirements) ? d.requirements : [];
@@ -521,7 +601,7 @@ $('go').onclick = async () => {
   const fixes = analysis && Array.isArray(analysis.requirements) ? analysis.requirements.filter(q => String(q.status).toLowerCase() !== 'met').map(q => '- ' + q.requirement + ': ' + q.fix).join('\n') : '(not available)';
   const p = `You are an expert resume writer for tech roles in India. Write a tailored, ATS-friendly resume for this job so the candidate gets shortlisted, using ONLY true information.\n\n${facts(resumeText())}\n\nGAP NOTES FROM SCREENING\n${fixes}\n\nSTRICT RULES\n1. Never invent anything. Use only facts from the RESUME, the ADDITIONAL DETAILS and the CONFIRMED SKILLS. Keep every company, title, date, degree and number exactly as written. No made-up metrics.\n2. Where the candidate's real experience matches a JD requirement, describe it with the JD's exact wording.\n3. SUMMARY: rewrite it for THIS role in 2–3 lines. Start with the candidate's current designation and total years of experience exactly as they appear in the resume: never change the designation, never change the number of years, and never use the JD's job title as the candidate's title. Then cover the strengths, domains and achievements most relevant to this JD, using the JD's keywords only where the candidate's experience truly backs them.\n4. SKILLS: grouped lines (e.g. Languages, Frontend, Backend, AI/LLM, Cloud/DevOps, Databases), with JD-relevant skills first.\n5. EXPERIENCE: reverse chronological. Most relevant bullets first in each role. Each bullet starts with "- " and a past-tense action verb, and keeps any numbers. Fold relevant additional details into the right role or PROJECTS.\n6. Format: plain single-column text. Line 1: name. Line 2: the candidate's current designation exactly as written in the resume (never the JD's job title); omit this line if the resume states none. Line 3: contact details separated by \" | \". Each job line exactly as \"Title, Company | Start – End\", projects as \"Project name | Year\", education as \"Degree, Institution | Year\". In SKILLS, each line as \"Group: skill, skill\". Headings in capitals on their own line, only from SUMMARY, SKILLS, EXPERIENCE, PROJECTS, EDUCATION, CERTIFICATIONS (only those with content). No tables, columns, emojis or symbols.\n7. Keep it to 1–2 pages (about 450–850 words).\n\nReturn ONLY JSON: {"resume":"full resume text with \\n line breaks","changes":["each meaningful change"],"gaps":["JD requirements still not honestly covered, each with a one-line interview tip"]}`;
   try {
-    const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Writing… ' + n + ' words so far' : 'Thinking…'; }, m => { lt.textContent = m; }));
+    const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Writing… ' + n + ' words so far' : 'Thinking…'; }, m => { lt.textContent = m; }, 'Tailor resume'));
     if(typeof d.resume !== 'string' || !d.resume.trim()) throw new Error('empty resume');
     OUT.value = d.resume.trim();
     setTimeout(() => renderPreview(), 0);
@@ -678,6 +758,17 @@ $('dlDoc').onclick = async () => {
 };
 $('dlTxt').onclick = () => saveFile('Resume - tailored.txt', OUT.value, 'text/plain');
 
+let clearArmed = false;
+$('logClear').onclick = () => {
+  if(!clearArmed){ clearArmed = true; $('logClear').textContent = 'Click again to clear all logs'; setTimeout(() => { clearArmed = false; $('logClear').textContent = 'Clear logs'; }, 4000); return; }
+  clearArmed = false; $('logClear').textContent = 'Clear logs'; LS.set('logs', '[]'); renderLogs();
+};
+$('logCsv').onclick = () => {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['time','action','provider','model','ok','http_status','duration_ms','tokens_in','tokens_out','tokens_total','prompt_chars','response_chars','error']].concat(getLogs().map(e => [new Date(e.t).toISOString(), e.a, e.p, e.m, e.ok, e.http, e.ms, e.tin, e.tout, e.tt, e.inC, e.outC, e.err || '']));
+  saveFile('Resume Tailor - API logs.csv', rows.map(r => r.map(q).join(',')).join('\n'), 'text/csv');
+};
+renderLogs();
 /* ---------- start ---------- */
 getSample();
 aiLabel();
