@@ -1,0 +1,47 @@
+# Telegram bot automation: started by the Cloudflare Worker (repository_dispatch),
+# or by hand from the Actions tab for testing. Logs of a public repo are public:
+# run.mjs never prints resume or JD text, and all keys come from secrets.
+name: Tailor resume (Telegram bot)
+
+on:
+  repository_dispatch:
+    types: [tailor, export]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Job link to tailor for (the result goes to your Telegram)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tailor-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+      - name: Install
+        run: npm ci --omit=dev --no-audit --no-fund
+        working-directory: automation
+      - name: Run
+        run: node automation/run.mjs
+        env:
+          EVENT: ${{ github.event_name == 'workflow_dispatch' && 'tailor' || github.event.action }}
+          PAYLOAD: ${{ github.event_name == 'workflow_dispatch' && toJSON(github.event.inputs) || toJSON(github.event.client_payload) }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+          APP_URL: https://ppratap2000.github.io/resume-tailor/
