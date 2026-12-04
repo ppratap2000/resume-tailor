@@ -15,9 +15,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /* ---------- services ---------- */
+// When Google's model is overloaded (503) or rate-limited (429), alternate with a lighter model and keep waits short.
+const MODELS = [...new Set([env.GEMINI_MODEL || 'gemini-flash-latest', env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest'])];
+const WAITS = [3000, 8000, 15000, 25000, 40000];
+let warned = false, chatId = null;
+async function busyNotice() {
+  if (warned || !chatId) return;
+  warned = true;
+  await telegram('sendMessage', { chat_id: chatId, text: 'Google’s AI is busy right now. Still trying, this may take a few more minutes…' }).catch(() => {});
+}
 async function gemini(prompt, { tools } = {}) {
-  const model = env.GEMINI_MODEL || 'gemini-flash-latest';
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const models = [...MODELS];
+  for (let attempt = 0; attempt <= WAITS.length; attempt++) {
+    const model = models[attempt % models.length];
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': need('GEMINI_API_KEY') },
@@ -28,7 +38,14 @@ async function gemini(prompt, { tools } = {}) {
       })
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 429 || res.status >= 500) { console.log(`Gemini ${res.status}, retrying`); await sleep(20000 * (attempt + 1)); continue; }
+    if (res.status === 404 && models.length > 1 && model !== models[0]) { console.log(`Model ${model} not available, dropping it`); models.splice(models.indexOf(model), 1); continue; }
+    if (res.status === 429 || res.status >= 500) {
+      if (attempt === WAITS.length) break;
+      console.log(`Gemini ${res.status} on ${model}, retrying in ${WAITS[attempt] / 1000}s`);
+      if (attempt >= 1) await busyNotice();
+      await sleep(WAITS[attempt]);
+      continue;
+    }
     if (!res.ok) throw new Error('Gemini error: ' + ((data.error && data.error.message) || res.status));
     return ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
   }
@@ -83,17 +100,17 @@ async function getJD(p) {
   try {
     const page = await RT.readPage(url);
     d = parseJSON(await gemini('Below is the text of a web page (' + url + ') that should contain a job posting.\n\nPAGE\n"""\n' + page + '\n"""\n\n' + RT.EXTRACT));
-  } catch (e) { why = e.message; }
+  } catch (e) { if (/busy/.test(e.message)) throw e; why = e.message; }
   if (!hasJD(d)) {
     console.log('Page reader did not find a JD, trying Gemini url_context');
-    try { d = parseJSON(await gemini('Open and read this job posting: ' + url + '\n\n' + RT.EXTRACT, { tools: [{ url_context: {} }] })); } catch (e) { why = e.message; }
+    try { d = parseJSON(await gemini('Open and read this job posting: ' + url + '\n\n' + RT.EXTRACT, { tools: [{ url_context: {} }] })); } catch (e) { if (/busy/.test(e.message)) throw e; why = e.message; }
   }
   if (!hasJD(d)) throw new Error(`Couldn’t read the job description from that link${why ? ' (' + why + ')' : ''}. LinkedIn often blocks this: copy the job description text and send it to me instead.`);
   return { jd: d.jd.trim(), title: d.title || '', company: d.company || '', location: d.location || '' };
 }
 
 async function tailor(p) {
-  const chat = p.chat || need('TG_CHAT_ID');
+  const chat = chatId = p.chat || need('TG_CHAT_ID');
   const resume = ((await worker('GET', '/resume')) || '').trim();
   if (resume.length < 80) throw new Error('No base resume saved yet. Send /resume followed by your resume text.');
   const extra = ((await worker('GET', '/details')) || '').trim();
@@ -136,7 +153,7 @@ async function tailor(p) {
 
 /* ---------- export ---------- */
 async function exportPdf(p) {
-  const chat = p.chat || need('TG_CHAT_ID');
+  const chat = chatId = p.chat || need('TG_CHAT_ID');
   if (!/^[a-f0-9]{32}$/.test(p.id || '')) throw new Error('Unknown draft.');
   const raw = await worker('GET', '/draft/' + p.id);
   if (!raw) throw new Error('That draft has expired. Send the job link again.');
