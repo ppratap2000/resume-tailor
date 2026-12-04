@@ -11,7 +11,7 @@ APP_ORIGIN = "https://ppratap2000.github.io"
 # then paste the id it prints below.
 [[kv_namespaces]]
 binding = "RT"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
+id = "60ec10c549bb4e3cb4e0872208414aea"
 
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   TG_TOKEN         Telegram bot token from @BotFather

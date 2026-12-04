@@ -11,7 +11,7 @@ let ORIGIN = ''; // this Worker's own URL, used in the "Edit in app" link
 const HELP = [
   '<b>Resume Tailor bot</b>',
   '',
-  '1. Save your base resume once: send <code>/resume</code> followed by your full resume text, or send a .txt file with the caption <code>/resume</code>.',
+  '1. Save your base resume once: send your resume as a Word (.docx) file, or <code>/resume</code> followed by your full resume text.',
   '2. Optional: <code>/details</code> followed by true facts that are not on your resume yet (skills, projects, certifications).',
   '3. Send a job link (LinkedIn or any job page). If the page can’t be read, paste the job description text instead.',
   '',
@@ -77,11 +77,18 @@ async function onButton(env, q, chat) {
 async function onMessage(env, msg, chat) {
   let text = (msg.text || msg.caption || '').trim();
   if (msg.document) {
-    const doc = msg.document;
-    if (!/\.txt$/i.test(doc.file_name || '') && doc.mime_type !== 'text/plain') return say(env, chat, 'I can read .txt files only. Paste the text, or send it as a .txt file.');
-    if (doc.file_size > 200000) return say(env, chat, 'That file is too big. Send a .txt under 200 KB.');
+    const doc = msg.document, name = doc.file_name || '';
+    const isDocx = /\.docx$/i.test(name) || doc.mime_type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const isTxt = /\.txt$/i.test(name) || doc.mime_type === 'text/plain';
+    if (!isDocx && !isTxt) return say(env, chat, 'I can read Word (.docx) and .txt files. For a PDF, open it in Word and save it as .docx, or paste the text.');
+    if (doc.file_size > 3000000) return say(env, chat, 'That file is too big. Send one under 3 MB.');
     const f = await tg(env, 'getFile', { file_id: doc.file_id });
-    const body = await (await fetch(`https://api.telegram.org/file/bot${env.TG_TOKEN}/${f.result.file_path}`)).text();
+    const res = await fetch(`https://api.telegram.org/file/bot${env.TG_TOKEN}/${f.result.file_path}`);
+    let body;
+    try { body = isDocx ? await docxText(await res.arrayBuffer()) : await res.text(); }
+    catch (e) { return say(env, chat, 'I couldn’t read that Word file (' + esc(e.message) + '). Save it again as .docx, or paste the text.'); }
+    // A Word file sent on its own (no caption, not a reply) is your base resume.
+    if (isDocx && !text && !msg.reply_to_message) text = '/resume';
     text = (text ? text + '\n' : '') + body.trim();
   }
   const cmd = /^\/(\w+)(?:@\w+)?\s*([\s\S]*)$/.exec(text);
@@ -110,9 +117,10 @@ async function onMessage(env, msg, chat) {
 
 async function command(env, chat, name, arg) {
   if (name === 'resume') {
-    if (arg.length < 200) return say(env, chat, 'Send <code>/resume</code> followed by your full resume text (or a .txt file with the caption <code>/resume</code>).');
+    if (arg.length < 200) return say(env, chat, 'Send me your resume as a Word (.docx) file, or <code>/resume</code> followed by your full resume text.');
     await env.RT.put('resume', arg);
-    return say(env, chat, `Saved your base resume (${arg.split(/\s+/).length} words). Now send me a job link.`);
+    const first = arg.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 2).join(' · ');
+    return say(env, chat, `Saved your base resume (${arg.split(/\s+/).length} words), starting with: <b>${esc(first.slice(0, 120))}</b>\n\nSend /myresume to check how I read it. Now send me a job link.`);
   }
   if (name === 'details') {
     await env.RT.put('details', arg);
@@ -131,6 +139,47 @@ async function command(env, chat, name, arg) {
     return say(env, chat, `Company set to <b>${esc(d.company)}</b> for the latest draft. Pick a template for the PDF.\nref: ${id}`, keyboard(id, env));
   }
   return say(env, chat, HELP);
+}
+
+/* ---------- Word (.docx) to plain text, no libraries ----------
+   A .docx is a zip; the text is in word/document.xml. Bullet/numbered paragraphs become "- " lines. */
+async function docxText(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a valid .docx');
+  let p = dv.getUint32(eocd + 16, true);
+  const count = dv.getUint16(eocd + 10, true);
+  for (let n = 0; n < count && dv.getUint32(p, true) === 0x02014b50; n++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen));
+    if (name === 'word/document.xml') {
+      const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+      const data = u8.subarray(start, start + size);
+      let xml;
+      if (method === 0) xml = new TextDecoder().decode(data);
+      else if (method === 8) xml = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      else throw new Error('unsupported compression');
+      return xmlToText(xml);
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  throw new Error('no document text found');
+}
+function xmlToText(xml) {
+  const dec = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, '&');
+  const lines = [];
+  for (const [para] of xml.matchAll(/<w:p(?=[\s>])[\s\S]*?<\/w:p>/g)) {
+    let t = '';
+    for (const m of para.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>|<w:cr\/>/g)) t += m[1] !== undefined ? dec(m[1]) : m[0] === '<w:tab/>' ? ' ' : '\n';
+    t = t.replace(/[ \t]+/g, ' ').trim();
+    const isList = /<w:numPr>/.test(para) || /<w:pStyle w:val="[^"]*(List|Bullet)[^"]*"/i.test(para);
+    if (t && isList && !/^[-•*▪●]/.test(t)) t = '- ' + t;
+    lines.push(t);
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /* ---------- helpers ---------- */
