@@ -1,0 +1,21 @@
+name = "resume-tailor-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+GH_REPO = "ppratap2000/resume-tailor"
+APP_URL = "https://ppratap2000.github.io/resume-tailor/"
+APP_ORIGIN = "https://ppratap2000.github.io"
+
+# Create it with:  npx wrangler kv namespace create RT
+# then paste the id it prints below.
+[[kv_namespaces]]
+binding = "RT"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+# Secrets (never in this file): npx wrangler secret put <NAME>
+#   TG_TOKEN         Telegram bot token from @BotFather
+#   TG_SECRET        any long random string (also used when setting the webhook)
+#   ALLOWED_CHAT_ID  your Telegram chat id
+#   GH_TOKEN         GitHub fine-grained token: this repo only, "Contents: Read and write"
+#   API_SECRET       any long random string (also saved as a GitHub Actions secret)

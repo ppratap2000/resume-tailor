@@ -103,6 +103,7 @@ h3{font-size:20px;margin:22px 0 8px}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><label class="btn">Upload .pdf, .docx or .txt<input type="file" id="file" accept=".pdf,.docx,.txt"></label><button id="trySample">Try with sample data</button></div>
 <textarea id="resume" spellcheck="false" aria-label="Resume text" placeholder="Your resume text appears here after upload. You can also paste it."></textarea>
 <p class="note" id="fileNote"></p>
+<p class="note">Saved in this browser as your base resume. Every job you tailor for starts from it.</p>
 </div>
 <div id="paneForm" hidden>
 <div class="form">
@@ -128,7 +129,15 @@ h3{font-size:20px;margin:22px 0 8px}
 
 <section class="step" id="s2" aria-labelledby="h2s">
 <h2 id="h2s">Job description</h2>
-<p class="lead">Paste the full JD for the role you want to apply to. Include the requirements and nice-to-haves.</p>
+<p class="lead">Paste the job link (LinkedIn or any job page) and fetch the JD, or paste the full JD text below.</p>
+<label for="jdUrl" style="font-size:14px;font-weight:600">Job link</label>
+<div class="bar" style="margin:4px 0 6px"><input type="url" id="jdUrl" placeholder="https://www.linkedin.com/jobs/view/…" style="flex:1 1 320px;margin:0;min-height:44px;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:0 12px"><button class="primary" id="fetchJd">Fetch JD</button></div>
+<label class="small" style="display:inline-flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="autoTailor"> Tailor my resume automatically after fetching</label>
+<p class="note" id="fetchNote" aria-live="polite"></p>
+<details class="small" style="margin:6px 0 14px"><summary style="cursor:pointer">LinkedIn blocked? Use the bookmarklet</summary>
+<p style="margin:6px 0">Drag this link to your bookmarks bar: <a id="bmk" href="#" style="font-weight:800">→ Resume Tailor</a>. Then open any job on LinkedIn (signed in), click the bookmark, and this app opens with the JD filled in.</p></details>
+<label for="company" style="font-size:14px;font-weight:600">Company name (used in the PDF file name)</label>
+<input type="text" id="company" placeholder="e.g. Google" style="margin-bottom:14px">
 <textarea id="jd" spellcheck="false" aria-label="Job description" style="min-height:320px" placeholder="Paste the job description here"></textarea>
 <div class="nav"><button data-go="1">Back</button><button class="primary" id="check">Check ATS score</button></div>
 <p class="note err" id="e2" aria-live="polite"></p>
@@ -203,6 +212,7 @@ th{font-size:13px;color:var(--soft);font-weight:600}
 <div class="tpl" id="tpl" role="radiogroup" aria-label="Resume template"></div>
 <p class="note" id="tplNote" style="margin-top:6px"></p>
 <div class="pv" id="pv"><p class="small" style="text-align:center;margin:40px 0">Your formatted resume preview appears here after tailoring.</p></div>
+<div class="bar"><label class="small" style="display:inline-flex;gap:8px;align-items:center;color:var(--ink);font-weight:600"><input type="checkbox" id="reviewed" disabled> I’ve read every line and it’s accurate</label><button class="primary" id="dlPdf" disabled>Export PDF</button><span class="small" id="pdfName"></span></div>
 <div class="bar"><button id="copy" disabled>Copy text</button><button id="dlDoc" disabled class="primary">Download Word (.docx)</button><button id="dlTxt" disabled>Download .txt</button><span class="small" id="dlNote"></span></div>
 <p class="small" id="after"></p>
 <div class="lists">
@@ -261,56 +271,19 @@ th{font-size:13px;color:var(--soft);font-weight:600}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
+<script src="core.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
 const LS = { get(k, d){ try { const v = localStorage.getItem('rt2_' + k); return v === null ? d : v; } catch(e) { return d; } }, set(k, v){ try { localStorage.setItem('rt2_' + k, v); } catch(e) {} } };
 
-/* ---------- keyword engine ---------- */
-const DICT = ['python','typescript','javascript','java','golang','c#','.net','react','next.js','angular','vue','node.js','express','nestjs','fastapi','django','flask','spring boot','graphql','rest apis','microservices','postgresql','mysql','mongodb','redis','kafka','rabbitmq','elasticsearch','aws','azure','gcp','docker','kubernetes','terraform','ci/cd','github actions','jenkins','linux','git','jest','cypress','playwright','unit testing','html','css','tailwind','redux','llm','generative ai','rag','vector database','pgvector','pinecone','faiss','chroma','embeddings','langchain','langgraph','llamaindex','openai api','prompt engineering','fine-tuning','agents','agentic workflows','evals','observability','langfuse','mlops','nlp','machine learning','deep learning','pytorch','tensorflow','hugging face','semantic search','system design','scalability','security','oauth','jwt','agile','scrum','mentoring','stakeholder management','data structures','sql','nosql','serverless','websockets','figma','power bi','tableau','excel','salesforce','sap','jira'];
-const SYN = {'javascript':['js'],'typescript':['ts'],'node.js':['node','nodejs'],'react':['react.js','reactjs'],'next.js':['nextjs'],'kubernetes':['k8s'],'ci/cd':['cicd','continuous integration'],'llm':['llms','large language model','large language models'],'generative ai':['genai','gen ai'],'rag':['retrieval augmented generation','retrieval-augmented generation'],'rest apis':['rest api','restful'],'postgresql':['postgres'],'vector database':['vector databases','vector db','vector store'],'agents':['ai agents'],'agentic workflows':['agentic workflow','ai workflows','agentic'],'evals':['llm evaluation','evaluation framework','evaluation frameworks'],'fine-tuning':['fine tuning','finetuning'],'openai api':['openai','gpt-4'],'aws':['amazon web services'],'gcp':['google cloud'],'unit testing':['unit tests'],'machine learning':['ml'],'mentoring':['mentored','mentor']};
-const STOP = new Set('the a an and or of to in for with on at by from as is are be will we you your our their this that these those have has had it its using use used work working experience years year strong ability skills skill team teams build building plus nice looking role including such other into across within about must should can able etc good excellent knowledge understanding requirements responsibilities preferred required minimum least new more who what where when how all any both each per like well also join company candidate opportunity engineer engineers developer developers hiring looking'.split(' '));
-const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const rxC = {};
-const rx = t => rxC[t] || (rxC[t] = new RegExp('(^|[^a-z0-9+#])(' + [t].concat(SYN[t] || []).map(escRx).join('|') + ')(?=$|[^a-z0-9+#])', 'i'));
-const has = (text, t) => rx(t).test(text);
-function keywords(jd){
-  const low = jd.toLowerCase(), out = [];
-  for(const t of DICT) if(has(low, t)) out.push({t, w:2});
-  const words = low.replace(/[^a-z0-9+#./\s-]/g,' ').split(/\s+/).map(w => w.replace(/^[.\-/]+|[.\-/]+$/g,'')).filter(w => w.length > 3 && !STOP.has(w) && !/^\d/.test(w));
-  const c = {};
-  words.forEach((w,i) => { c[w] = (c[w]||0) + 1; const n = words[i+1]; if(n) c[w+' '+n] = (c[w+' '+n]||0) + 1; });
-  Object.entries(c).filter(([w,n]) => n >= 2 && !out.some(k => k.t === w || (SYN[k.t]||[]).includes(w)) && !DICT.some(d => w.includes(d))).sort((a,b) => b[1]-a[1]).slice(0,10).forEach(([t]) => out.push({t, w:1}));
-  return out;
-}
-function kwScore(text, kws){
-  let g = 0, tot = 0; const hits = [], miss = [];
-  for(const k of kws){ tot += k.w; if(has(text, k.t)){ g += k.w; hits.push(k.t); } else miss.push(k.t); }
-  return { pct: tot ? Math.round(g / tot * 100) : 0, hits, miss };
-}
-function audit(t){
-  const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
-  const email = /[\w.+-]+@[\w-]+\.[\w.]+/.test(t), phone = /(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/.test(t), li = /linkedin\.com\//i.test(t);
-  const secs = [['SUMMARY|PROFILE|OBJECTIVE','Summary'],['EXPERIENCE|EMPLOYMENT|WORK HISTORY','Experience'],['SKILLS','Skills'],['EDUCATION','Education']];
-  const missSec = secs.filter(([p]) => !new RegExp('(^|\\n)\\s*(' + p + ')', 'i').test(t)).map(s => s[1]);
-  const words = t.split(/\s+/).filter(Boolean).length;
-  const bullets = lines.filter(l => /^[-•*▪◦●]/.test(l)), nums = bullets.filter(l => /\d/.test(l)).length;
-  const odd = t.match(/[★☆➤►✓✔❖♦■◆→]|\t{2,}|[\u{1F300}-\u{1FAFF}]/gu);
-  const fp = (t.match(/(^|[\s(])(I|my|me)\b/g) || []).length;
-  return { email, phone, li, missSec, words, bullets: bullets.length, nums, odd, fp };
-}
-function total(resume, kws){
-  const k = kwScore(resume, kws), a = audit(resume);
-  const fmt = Math.round(((4 - a.missSec.length) / 4) * 100 - (a.odd ? 15 : 0) - (a.fp > 2 ? 10 : 0));
-  const imp = a.bullets ? Math.min(100, Math.round(a.nums / a.bullets / 0.6 * 100)) : 0;
-  const basics = Math.round(((a.email?1:0) + (a.phone?1:0) + (a.li?1:0) + (a.words >= 300 && a.words <= 1000 ? 1 : 0)) / 4 * 100);
-  const parts = [['Keyword match with JD', k.pct, 50], ['Sections and format', Math.max(0, fmt), 20], ['Impact: bullets with numbers', imp, 15], ['Contact and length', basics, 15]];
-  const score = Math.round(parts.reduce((s, p) => s + p[1] * p[2] / 100, 0));
-  return { score, parts, k, a };
-}
+/* shared logic lives in core.js */
+const { keywords, total, has, factsText, analysePrompt, tailorPrompt, EXTRACT, normUrl, readPage, THEMES, parseResume, fileNameFor, buildPdf } = RT;
 
 /* ---------- state ---------- */
-let lastKey = null, mode = LS.get('mode', 'up'), have = new Set(JSON.parse(LS.get('have', '[]'))), kws = [], step = 1, analysis = null;
+let analysisP = null, lastKey = null, mode = LS.get('mode', 'up'), have = new Set(JSON.parse(LS.get('have', '[]'))), kws = [], step = 1, analysis = null;
 const R = $('resume'), J = $('jd'), X = $('extra'), OUT = $('out');
 const FORM = ['fName','fRole','fEmail','fPhone','fLi','fLoc','fSkills','fExp','fProj','fEdu','fCert'];
 R.value = LS.get('resume', ''); J.value = LS.get('jd', ''); X.value = LS.get('extra', '');
@@ -349,7 +322,7 @@ function show(n){
   else if(n >= 3) $('e2').textContent = '';
   if(n === 3){
     const key = J.value + '\u0000' + resumeText() + '\u0000' + X.value;
-    if(key !== lastKey){ lastKey = key; kws = keywords(J.value); analysis = null; setTimeout(() => analyse(resumeText(), 'reqBox', 'aiNote', true), 0); }
+    if(key !== lastKey){ lastKey = key; kws = keywords(J.value); analysis = null; analysisP = new Promise(res => setTimeout(() => res(analyse(resumeText(), 'reqBox', 'aiNote', true)), 0)); }
     renderScore(resumeText(), '');
     $('extra2').value = X.value;
   }
@@ -497,7 +470,7 @@ function renderLogs(){
 }
 function parseJSON(raw){ const a = raw.indexOf('{'), b = raw.lastIndexOf('}'); if(a < 0 || b <= a) throw new Error('unexpected AI reply'); return JSON.parse(raw.slice(a, b + 1)); }
 function loader(el, msg){ el.replaceChildren(); const w = document.createElement('span'); w.className = 'load'; const sp = document.createElement('span'); sp.className = 'spin'; const t = document.createElement('span'); t.textContent = msg; w.append(sp, t); el.append(w); return t; }
-const facts = (text) => `RESUME (what the ATS sees)\n"""\n${text}\n"""\n\nADDITIONAL TRUE DETAILS FROM THE CANDIDATE (not on the resume yet)\n"""\n${X.value.trim() || '(none)'}\n"""\n\nSKILLS THE CANDIDATE CONFIRMED THEY HAVE: ${[...have].join(', ') || '(none)'}\n\nJOB DESCRIPTION\n"""\n${J.value.trim()}\n"""`;
+const facts = text => factsText({ resume: text, extra: X.value, have: [...have], jd: J.value });
 
 /* ---------- check ---------- */
 function bar(p){ return p >= 75 ? 'var(--green)' : p >= 50 ? 'var(--amber)' : 'var(--red)'; }
@@ -548,7 +521,7 @@ async function analyse(text, boxId, noteId, main){
   const box = $(boxId), note = $(noteId); box.replaceChildren(); note.className = 'note';
   const lt = loader(note, 'Checking each requirement against ' + (main ? 'your resume' : 'the tailored resume') + '…');
   for(let i = 0; i < 4; i++){ const k = document.createElement('div'); k.className = 'skel'; k.style.width = (90 - i * 12) + '%'; box.append(k); }
-  const p = `You are a senior technical recruiter in India screening a resume for this job. Be strict and honest.\n\n${facts(text)}\n\nList the job's key requirements (max 10). For each, judge the resume only: "met", "partial" or "missing". Give short evidence from the resume, and a concrete fix (what to add or rephrase if it is true, or what to learn). Return ONLY JSON:\n{"requirements":[{"requirement":"","status":"met|partial|missing","evidence":"","fix":""}],"top_fixes":["the 3 changes that would most improve shortlisting odds"]}`;
+  const p = analysePrompt(facts(text));
   try {
     const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Analysing… ' + n + ' words written' : 'Analysing…'; }, m => { lt.textContent = m; }, main ? 'Requirement check' : 'Tailored resume check'));
     box.replaceChildren();
@@ -593,13 +566,13 @@ function afterScore(){
 }
 function list(id, items){ const u = $(id); u.replaceChildren(); (items.length ? items : ['None.']).forEach(x => { const li = document.createElement('li'); li.textContent = String(x); u.append(li); }); }
 let busy = false;
-$('go').onclick = async () => {
+async function tailor(){
   if(busy) return;
   if(!kws.length) kws = keywords(J.value);
   const st = $('status'); st.className = 'small'; busy = true; $('go').disabled = true; $('go').textContent = 'Tailoring…';
   const lt = loader(st, 'Tailoring your resume to this JD…'); OUT.value = ''; OUT.placeholder = 'Writing your tailored resume…'; $('tRes').hidden = true;
   const fixes = analysis && Array.isArray(analysis.requirements) ? analysis.requirements.filter(q => String(q.status).toLowerCase() !== 'met').map(q => '- ' + q.requirement + ': ' + q.fix).join('\n') : '(not available)';
-  const p = `You are an expert resume writer for tech roles in India. Write a tailored, ATS-friendly resume for this job so the candidate gets shortlisted, using ONLY true information.\n\n${facts(resumeText())}\n\nGAP NOTES FROM SCREENING\n${fixes}\n\nSTRICT RULES\n1. Never invent anything. Use only facts from the RESUME, the ADDITIONAL DETAILS and the CONFIRMED SKILLS. Keep every company, title, date, degree and number exactly as written. No made-up metrics.\n2. Where the candidate's real experience matches a JD requirement, describe it with the JD's exact wording.\n3. SUMMARY: rewrite it for THIS role in 2–3 lines. Start with the candidate's current designation and total years of experience exactly as they appear in the resume: never change the designation, never change the number of years, and never use the JD's job title as the candidate's title. Then cover the strengths, domains and achievements most relevant to this JD, using the JD's keywords only where the candidate's experience truly backs them.\n4. SKILLS: grouped lines (e.g. Languages, Frontend, Backend, AI/LLM, Cloud/DevOps, Databases), with JD-relevant skills first.\n5. EXPERIENCE: reverse chronological. Most relevant bullets first in each role. Each bullet starts with "- " and a past-tense action verb, and keeps any numbers. Fold relevant additional details into the right role or PROJECTS.\n6. Format: plain single-column text. Line 1: name. Line 2: the candidate's current designation exactly as written in the resume (never the JD's job title); omit this line if the resume states none. Line 3: contact details separated by \" | \". Each job line exactly as \"Title, Company | Start – End\", projects as \"Project name | Year\", education as \"Degree, Institution | Year\". In SKILLS, each line as \"Group: skill, skill\". Headings in capitals on their own line, only from SUMMARY, SKILLS, EXPERIENCE, PROJECTS, EDUCATION, CERTIFICATIONS (only those with content). No tables, columns, emojis or symbols.\n7. Keep it to 1–2 pages (about 450–850 words).\n\nReturn ONLY JSON: {"resume":"full resume text with \\n line breaks","changes":["each meaningful change"],"gaps":["JD requirements still not honestly covered, each with a one-line interview tip"]}`;
+  const p = tailorPrompt(facts(resumeText()), fixes);
   try {
     const d = parseJSON(await ai(p, n => { lt.textContent = n ? 'Writing… ' + n + ' words so far' : 'Thinking…'; }, m => { lt.textContent = m; }, 'Tailor resume'));
     if(typeof d.resume !== 'string' || !d.resume.trim()) throw new Error('empty resume');
@@ -607,13 +580,16 @@ $('go').onclick = async () => {
     setTimeout(() => renderPreview(), 0);
     list('changes', Array.isArray(d.changes) ? d.changes : []);
     list('gaps', Array.isArray(d.gaps) ? d.gaps : []);
-    ['copy','dlDoc','dlTxt','tCheck'].forEach(id => $(id).disabled = false);
+    ['copy','dlDoc','dlTxt','tCheck','reviewed'].forEach(id => $(id).disabled = false);
+    $('reviewed').checked = false; pdfState();
+    if(!$('company').value.trim() && typeof d.company === 'string' && d.company.trim()){ $('company').value = d.company.trim(); LS.set('company', $('company').value); pdfState(); }
     $('m4').classList.add('done');
     st.replaceChildren(); st.textContent = 'Done. Read every line before you use it, then check its ATS score below.';
     afterScore();
   } catch(err) { st.replaceChildren(); st.className = 'small err'; st.textContent = 'Couldn’t tailor: ' + err.message + '.'; }
   finally { busy = false; $('go').disabled = false; $('go').textContent = OUT.value.trim() ? 'Tailor again' : 'Tailor my resume'; OUT.placeholder = 'Your tailored resume appears here. You can edit it.'; }
-};
+}
+$('go').onclick = tailor;
 
 $('extra2').addEventListener('input', () => { X.value = $('extra2').value; LS.set('extra', X.value); });
 $('recheck').onclick = () => { X.value = $('extra2').value; LS.set('extra', X.value); lastKey = null; show(3); $('recheckNote').textContent = 'Score updated. The requirement check is running again.'; };
@@ -628,41 +604,6 @@ $('tCheck').onclick = () => {
 };
 
 /* ---------- export ---------- */
-const THEMES = {
-  modern: { label: 'Modern', note: 'Navy accent, clean sans-serif. Best all-rounder for tech roles.', head: 'Calibri', body: 'Calibri', accent: '1F3A5F', ink: '1E2229', muted: '5F6B7A', nameSz: 52, nameAlign: 'left', nameCaps: false, headSz: 21, headSpacing: 30, rule: 'bottom', ruleColor: '1F3A5F', bodySz: 21, companyAccent: true, headlineItalic: false },
-  executive: { label: 'Executive', note: 'Serif headings, centred name, deep green. Polished and senior.', head: 'Georgia', body: 'Calibri', accent: '1D4D3F', ink: '1E2229', muted: '5F6B7A', nameSz: 50, nameAlign: 'center', nameCaps: false, headSz: 21, headSpacing: 40, rule: 'both', ruleColor: '9AA5A0', bodySz: 21, companyAccent: false, headlineItalic: true },
-  minimal: { label: 'Minimal', note: 'Black and grey, generous spacing. Quiet and sharp.', head: 'Calibri Light', body: 'Calibri', accent: '111111', ink: '1E2229', muted: '6B7280', nameSz: 56, nameAlign: 'left', nameCaps: true, headSz: 19, headSpacing: 60, rule: 'none', ruleColor: 'CCCCCC', bodySz: 21, companyAccent: false, headlineItalic: false }
-};
-const HEADS = /^(SUMMARY|PROFILE|PROFESSIONAL SUMMARY|SKILLS|TECHNICAL SKILLS|CORE SKILLS|EXPERIENCE|WORK EXPERIENCE|PROFESSIONAL EXPERIENCE|PROJECTS|KEY PROJECTS|EDUCATION|CERTIFICATIONS|ACHIEVEMENTS|AWARDS|PUBLICATIONS|LANGUAGES)$/;
-const isContact = l => /@|\+?\d[\d\s-]{8,}|linkedin|github|\|/i.test(l);
-function parseResume(text){
-  const lines = text.replace(/\r/g, '').split('\n').map(l => l.trim());
-  const out = []; let sec = '', n = 0;
-  for(const l of lines){
-    if(!l) continue;
-    const up = l.replace(/:$/, '').toUpperCase();
-    const isHead = HEADS.test(up) && l.length < 40 && l === l.toUpperCase();
-    if(n === 0 && !isHead){ out.push({t:'name', v:l}); n++; continue; }
-    if(n <= 2 && !sec && !isHead){
-      if(isContact(l)) out.push({t:'contact', v:l.split(/\s*\|\s*|\s+•\s+/).filter(Boolean)});
-      else out.push({t:'headline', v:l});
-      n++; continue;
-    }
-    n++;
-    if(isHead){ sec = up; out.push({t:'head', v:up}); continue; }
-    if(/^[-•*▪●]\s*/.test(l)){ out.push({t:'bullet', v:l.replace(/^[-•*▪●]\s*/, '')}); continue; }
-    const k = l.lastIndexOf(' | ');
-    if(/EXPERIENCE|PROJECTS|EDUCATION|CERTIFICATIONS/.test(sec) && k > 0 && /(19|20)\d\d|present|current/i.test(l.slice(k + 3))){
-      const left = l.slice(0, k), c = left.indexOf(', ');
-      out.push({t:'role', title: c > 0 && /EXPERIENCE/.test(sec) ? left.slice(0, c) : left, org: c > 0 && /EXPERIENCE/.test(sec) ? left.slice(c + 2) : '', date: l.slice(k + 3)});
-      continue;
-    }
-    const c = l.indexOf(':');
-    if(/SKILLS/.test(sec) && c > 0 && c < 32){ out.push({t:'skill', k:l.slice(0, c), v:l.slice(c + 1).trim()}); continue; }
-    out.push({t:'text', v:l});
-  }
-  return out;
-}
 function buildDocx(text, JSZip, themeKey){
   const T = THEMES[themeKey] || THEMES.modern, B = parseResume(text);
   const X = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -750,13 +691,109 @@ $('dlDoc').onclick = async () => {
   if(!window.JSZip){ note.textContent = 'The Word builder didn’t load. Check your connection and reload.'; return; }
   loader(note, 'Building your .docx…');
   try {
-    const first = (OUT.value.split('\n').find(l => l.trim()) || 'Resume').trim().replace(/[^A-Za-z0-9 .\-]/g, '').slice(0, 40).trim() || 'Resume';
     const blob = await buildDocx(OUT.value, JSZip, theme).generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     note.replaceChildren();
-    await saveFile(first + ' - Resume (' + THEMES[theme].label + ').docx', blob, blob.type);
+    await saveFile(fileName('docx'), blob, blob.type);
   } catch(e) { note.replaceChildren(); note.textContent = 'Couldn’t build the .docx (' + e.message + '). Use Copy text instead.'; }
 };
-$('dlTxt').onclick = () => saveFile('Resume - tailored.txt', OUT.value, 'text/plain');
+$('dlTxt').onclick = () => saveFile(fileName('txt'), OUT.value, 'text/plain');
+
+/* ---------- job link → JD ---------- */
+const CO = $('company'), URLIN = $('jdUrl'), AUTO = $('autoTailor');
+CO.value = LS.get('company', ''); URLIN.value = LS.get('jdUrl', ''); AUTO.checked = LS.get('auto', '1') === '1';
+CO.addEventListener('input', () => { LS.set('company', CO.value); pdfState(); });
+URLIN.addEventListener('input', () => LS.set('jdUrl', URLIN.value));
+AUTO.addEventListener('change', () => LS.set('auto', AUTO.checked ? '1' : '0'));
+async function geminiUrl(url){
+  const key = LS.get('key', ''), model = LS.get('model', 'gemini-flash-latest'), t0 = Date.now(), log = { t: t0, p: 'Gemini', m: model, a: 'Fetch JD (URL)' };
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Open and read this job posting: ' + url + '\n\n' + EXTRACT }] }], tools: [{ url_context: {} }], generationConfig: { temperature: 0 } })
+    });
+    const data = await res.json().catch(() => ({})), u = data.usageMetadata || {};
+    Object.assign(log, { http: res.status, tin: u.promptTokenCount || 0, tout: u.candidatesTokenCount || 0, tt: u.totalTokenCount || 0 });
+    if(!res.ok) throw new Error(res.status === 429 ? 'free-tier limit reached, wait a minute' : (data.error && data.error.message) || ('error ' + res.status));
+    const out = ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
+    addLog(Object.assign(log, { ok: true, ms: Date.now() - t0, inC: url.length, outC: out.length }));
+    return parseJSON(out);
+  } catch(e) { if(!log.ok) addLog(Object.assign(log, { ok: false, ms: Date.now() - t0, inC: url.length, outC: 0, err: String(e.message).slice(0, 200) })); throw e; }
+}
+let fetching = false;
+$('fetchJd').onclick = async () => {
+  const raw = URLIN.value.trim(), note = $('fetchNote');
+  note.className = 'note';
+  if(!raw){ note.textContent = 'Paste a job link first.'; return; }
+  if(fetching) return;
+  fetching = true; $('fetchJd').disabled = true;
+  const url = normUrl(raw), lt = loader(note, 'Reading the job page…');
+  let d = null, page = null, why = '', aiDown = false;
+  try {
+    try { page = await readPage(url); } catch(e) { why = e.message; }
+    if(page){
+      lt.textContent = 'Picking out the JD…';
+      try { d = parseJSON(await ai('Below is the text of a web page (' + url + ') that should contain a job posting.\n\nPAGE\n"""\n' + page + '\n"""\n\n' + EXTRACT, null, m => { lt.textContent = m; }, 'Extract JD')); }
+      catch(e) { why = e.message; aiDown = true; }
+    }
+    const ok = x => x && x.found !== false && typeof x.jd === 'string' && x.jd.trim().length >= 80;
+    if(!ok(d) && LS.get('key', '')){ lt.textContent = 'Asking Gemini to open the page…'; try { d = await geminiUrl(url); } catch(e) { why = e.message; } }
+    note.replaceChildren();
+    if(ok(d)){
+      J.value = d.jd.trim(); LS.set('jd', J.value);
+      CO.value = String(d.company || '').trim(); LS.set('company', CO.value); pdfState();
+      note.textContent = 'Fetched: ' + [d.title, d.company, d.location].filter(Boolean).join(' · ') + '. Check the JD below' + (CO.value ? '.' : ' and add the company name.');
+      if(AUTO.checked) runAll();
+    } else if(page && aiDown){
+      J.value = page; LS.set('jd', J.value);
+      note.textContent = 'Got the page, but AI couldn’t pick out the JD (' + why + '). The full page text is below: delete anything that isn’t the job description, and add the company name.';
+    } else {
+      note.className = 'note err';
+      note.textContent = 'Couldn’t get the JD from that page' + (why ? ' (' + why + ')' : '') + '. LinkedIn often blocks this: use the bookmarklet below, or paste the JD text.' + (LS.get('key', '') ? '' : ' Adding a free Gemini key also gives a second way to read pages.');
+    }
+  } finally { fetching = false; $('fetchJd').disabled = false; }
+};
+
+/* bookmarklet: grabs the JD from the job page you have open and opens this app with it */
+const APP = /github\.io$/i.test(location.hostname) ? location.origin + location.pathname : 'https://ppratap2000.github.io/resume-tailor/';
+$('bmk').href = "javascript:(()=>{const q=s=>document.querySelector(s);const d=q('.jobs-description__content')||q('.jobs-description')||q('.show-more-less-html__markup')||q('#job-details')||q('[class*=\"job-description\"]')||q('[class*=\"jobDescription\"]')||document.body;const c=((q('.job-details-jobs-unified-top-card__company-name')||q('.topcard__org-name-link')||q('[class*=\"company-name\"]')||{}).innerText||(location.hostname.includes('linkedin')?'':(q('meta[property=\"og:site_name\"]')||{}).content)||'').trim();window.open(" + JSON.stringify(APP) + "+'#jd='+encodeURIComponent(JSON.stringify({t:d.innerText.slice(0,15000),c:c,u:location.href})))})()";
+$('bmk').addEventListener('click', e => { e.preventDefault(); $('fetchNote').className = 'note'; $('fetchNote').textContent = 'Drag that link to your bookmarks bar instead of clicking it here.'; });
+function fromHash(){
+  const m = location.hash.match(/^#jd=(.+)$/s); if(!m) return false;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
+  try {
+    const o = JSON.parse(decodeURIComponent(m[1]));
+    if(!o || typeof o.t !== 'string' || o.t.trim().length < 80) return false;
+    J.value = o.t.replace(/\n{3,}/g, '\n\n').trim(); LS.set('jd', J.value);
+    CO.value = String(o.c || '').trim(); LS.set('company', CO.value);
+    if(o.u){ URLIN.value = String(o.u); LS.set('jdUrl', URLIN.value); }
+    return true;
+  } catch(e) { return false; }
+}
+
+/* one-click: score → requirement check → tailor */
+async function runAll(){
+  show(3); if(step !== 3) return;
+  if(analysisP) await analysisP;
+  show(4); await tailor();
+}
+
+/* ---------- PDF export ---------- */
+function fileName(ext){ return fileNameFor(OUT.value.trim() ? OUT.value : resumeText(), CO.value, ext); }
+function pdfState(){
+  const ready = !!OUT.value.trim();
+  $('dlPdf').disabled = !(ready && $('reviewed').checked);
+  $('pdfName').textContent = ready ? 'Saves as ' + fileName('pdf') + (CO.value.trim() ? '' : ' (add the company name in step 2)') : '';
+}
+$('reviewed').addEventListener('change', pdfState);
+OUT.addEventListener('input', () => { $('reviewed').disabled = !OUT.value.trim(); pdfState(); });
+$('dlPdf').onclick = () => {
+  const note = $('dlNote');
+  if(!OUT.value.trim() || !$('reviewed').checked) return;
+  if(!window.pdfMake){ note.textContent = 'The PDF builder didn’t load. Check your connection and reload.'; return; }
+  loader(note, 'Building your PDF…');
+  try { pdfMake.createPdf(buildPdf(OUT.value, theme)).getBlob(async b => { note.replaceChildren(); await saveFile(fileName('pdf'), b, 'application/pdf'); }); }
+  catch(e) { note.replaceChildren(); note.textContent = 'Couldn’t build the PDF (' + e.message + '). Use the Word download instead.'; }
+};
 
 let clearArmed = false;
 $('logClear').onclick = () => {
@@ -773,7 +810,40 @@ renderLogs();
 getSample();
 aiLabel();
 (async () => { for(let i = 0; i < 40 && !(window.claude && claude.use); i++) await sleep(250); if(window.claude && claude.use){ try { downloads = await claude.use('downloads'); } catch(e) {} } })();
-show(1);
+/* "Edit in app" from the Telegram bot: #draft=<id>&w=<relay url> */
+async function fromDraft(){
+  const m = location.hash.match(/^#draft=([a-f0-9]{32})&w=([^&]+)$/);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
+  const w = m ? decodeURIComponent(m[2]).replace(/\/$/, '') : '';
+  if(!m || !/^https:\/\/[^\s/]+$/.test(w)){ show(1); return; }
+  show(4);
+  const st = $('status'); loader(st, 'Loading your draft from Telegram…');
+  try {
+    const r = await fetch(w + '/draft/' + m[1]);
+    if(!r.ok) throw new Error(r.status === 404 ? 'this draft has expired, send the job link to the bot again' : 'error ' + r.status);
+    const d = await r.json();
+    if(typeof d.resume !== 'string' || !d.resume.trim()) throw new Error('the draft is empty');
+    if(resumeText().length < 80 && d.base){ setMode('up'); R.value = d.base; LS.set('resume', R.value); }
+    if(d.extra && !X.value.trim()){ X.value = d.extra; LS.set('extra', X.value); }
+    J.value = d.jd || ''; LS.set('jd', J.value);
+    CO.value = d.company || ''; LS.set('company', CO.value);
+    if(d.url){ URLIN.value = d.url; LS.set('jdUrl', d.url); }
+    kws = keywords(J.value); lastKey = null; analysis = null;
+    OUT.value = d.resume.trim();
+    list('changes', Array.isArray(d.changes) ? d.changes : []);
+    list('gaps', Array.isArray(d.gaps) ? d.gaps : []);
+    ['copy','dlDoc','dlTxt','tCheck','reviewed'].forEach(id => $(id).disabled = false);
+    $('reviewed').checked = false;
+    show(4); renderPreview(); afterScore(); pdfState();
+    st.replaceChildren(); st.textContent = 'Draft loaded from Telegram. Edit it below, tick the review box, then export.';
+  } catch(err) { st.replaceChildren(); st.className = 'small err'; st.textContent = 'Couldn’t load the draft: ' + err.message + '.'; }
+}
+if(/^#draft=/.test(location.hash)) fromDraft();
+else if(fromHash()){
+  show(2);
+  $('fetchNote').className = 'note'; $('fetchNote').textContent = 'JD received from the bookmarklet. Check it below' + (CO.value ? '.' : ' and add the company name.');
+  if(AUTO.checked && resumeText().length >= 80) runAll();
+} else show(1);
 }
 </script>
 </body>

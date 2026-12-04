@@ -1,0 +1,8 @@
+{
+  "name": "resume-tailor-automation",
+  "private": true,
+  "type": "module",
+  "description": "Telegram + GitHub Actions automation for Resume Tailor",
+  "scripts": { "start": "node run.mjs" },
+  "dependencies": { "pdfmake": "0.2.10" }
+}
