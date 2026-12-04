@@ -80,7 +80,7 @@ Optional: under the **Variables** tab, add `GEMINI_MODEL` (default `gemini-flash
 
 ## 6. Use it
 
-1. Send the bot `/resume` followed by your full resume text, or send a `.txt` file with the caption `/resume`.
+1. Send the bot your resume as a **Word (.docx) file**, or `/resume` followed by your full resume text. Send `/myresume` to check how it was read.
 2. Optional: send `/details` followed by true facts that aren't on your resume yet.
 3. Send a job link. If the bot can't read the page (LinkedIn often blocks this), paste the job description text instead.
 4. Read the draft, then do one of these:
