@@ -7,6 +7,7 @@
    Vars (wrangler.toml): GH_REPO, APP_URL, APP_ORIGIN.  KV binding: RT */
 
 const DAY = 86400, DRAFT_TTL = 14 * DAY;
+const JOB_TTL = 15 * 60; // a job counts as "in progress" for at most 15 min (the Action times out after 10)
 let ORIGIN = ''; // this Worker's own URL, used in the "Edit in app" link
 const HELP = [
   '<b>Resume Tailor bot</b>',
@@ -36,6 +37,11 @@ export default {
       if (!authed(req, env)) return new Response('unauthorized', { status: 401 });
       if (p === '/resume' && req.method === 'GET') return new Response((await env.RT.get('resume')) || '');
       if (p === '/details' && req.method === 'GET') return new Response((await env.RT.get('details')) || '');
+      if (p.startsWith('/job/') && req.method === 'DELETE') {
+        const key = p.slice(5);
+        if (/^[a-z]+-[a-f0-9]{32}$/.test(key)) await env.RT.delete('job:' + key);
+        return new Response('ok');
+      }
       if (p === '/draft' && req.method === 'POST') {
         const d = await req.json(), id = await saveDraft(env, d);
         return Response.json({ id });
@@ -54,6 +60,11 @@ async function telegram(req, env) {
   const chat = u.callback_query ? u.callback_query.message?.chat?.id : u.message?.chat?.id;
   // Only the owner's chat is served; everyone else is ignored silently.
   if (!chat || String(chat) !== String(env.ALLOWED_CHAT_ID)) return new Response('ok');
+  // Telegram re-delivers an update if it thinks we missed it: handle each update only once.
+  if (u.update_id !== undefined) {
+    if (await env.RT.get('upd:' + u.update_id)) return new Response('ok');
+    await env.RT.put('upd:' + u.update_id, '1', { expirationTtl: 3600 });
+  }
   try {
     if (u.callback_query) await onButton(env, u.callback_query, chat);
     else if (u.message) await onMessage(env, u.message, chat);
@@ -70,7 +81,9 @@ async function onButton(env, q, chat) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This draft has expired. Send the job link again.', show_alert: true });
     return;
   }
-  await dispatch(env, 'export', { id: m[2], theme: m[1], chat });
+  const key = await startJob(env, 'export', m[1] + ':' + m[2]);
+  if (!key) return tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Already making this PDF. It will arrive here shortly.' });
+  await dispatch(env, 'export', { id: m[2], theme: m[1], chat, key });
   await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Making your PDF… about a minute.' });
 }
 
@@ -105,11 +118,15 @@ async function onMessage(env, msg, chat) {
     return say(env, chat, `Got your edited version. Pick a template for the PDF.\nref: ${id}`, keyboard(id, env));
   }
   if (link) {
-    await dispatch(env, 'tailor', { url: link[0], chat });
+    const key = await startJob(env, 'tailor', jobUrl(link[0]));
+    if (!key) return say(env, chat, BUSY);
+    await dispatch(env, 'tailor', { url: link[0], chat, key });
     return say(env, chat, 'Got it. Reading the job page and tailoring your resume: about 1–2 minutes.');
   }
   if (text.length > 300) {
-    await dispatch(env, 'tailor', { jd: text.slice(0, 20000), chat });
+    const jd = text.slice(0, 20000), key = await startJob(env, 'tailor', 'jd:' + jd.replace(/\s+/g, ' '));
+    if (!key) return say(env, chat, BUSY);
+    await dispatch(env, 'tailor', { jd, chat, key });
     return say(env, chat, 'Got the job description. Tailoring your resume: about 1–2 minutes.');
   }
   return say(env, chat, HELP);
@@ -182,6 +199,24 @@ function xmlToText(xml) {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+/* ---------- one run per job ----------
+   The same link (or JD, or PDF button) sent again while it is still running is ignored.
+   The Action removes the mark when it finishes, so a failed job can be retried at once. */
+const BUSY = 'I’m already working on that job. The draft will arrive here in a minute or two.';
+async function startJob(env, type, what) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(type + '|' + what)));
+  const key = type + '-' + [...h.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join('');
+  if (await env.RT.get('job:' + key)) return null;
+  await env.RT.put('job:' + key, '1', { expirationTtl: JOB_TTL });
+  return key;
+}
+// Same job, different link forms: LinkedIn search/collection links and /jobs/view/ links share the job id.
+function jobUrl(u) {
+  const li = /linkedin\.com.*?(?:currentJobId=|\/jobs\/view\/(?:[^\/?#]*-)?)(\d{6,})/i.exec(u);
+  if (li) return 'linkedin:' + li[1];
+  return u.replace(/#.*$/, '').replace(/[?&]utm_[^&]*/g, '').replace(/\/+$/, '').toLowerCase();
+}
+
 /* ---------- helpers ---------- */
 async function saveDraft(env, d) {
   const b = crypto.getRandomValues(new Uint8Array(16)), id = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -204,6 +239,7 @@ async function dispatch(env, type, payload) {
     headers: { Authorization: 'Bearer ' + env.GH_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'resume-tailor-relay', 'Content-Type': 'application/json' },
     body: JSON.stringify({ event_type: type, client_payload: payload })
   });
+  if (r.status !== 204 && payload.key) await env.RT.delete('job:' + payload.key);
   if (r.status !== 204) throw new Error('Could not start the GitHub workflow (' + r.status + '). Check GH_TOKEN and GH_REPO.');
 }
 const tg = (env, method, body) => fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {

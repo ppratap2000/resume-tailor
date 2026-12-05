@@ -15,8 +15,10 @@ on:
 permissions:
   contents: read
 
+# One group per job: different links run side by side and never cancel each other.
+# (A single shared group lets GitHub cancel waiting runs, which silently dropped jobs.)
 concurrency:
-  group: tailor-bot
+  group: tailor-bot-${{ github.event.client_payload.key || github.run_id }}
   cancel-in-progress: false
 
 jobs:
