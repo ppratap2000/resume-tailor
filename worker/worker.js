@@ -119,14 +119,19 @@ async function onMessage(env, msg, chat) {
     const id = await saveDraft(env, { ...base, resume: text, edited: true });
     return say(env, chat, `Got your edited version. Pick a template for the PDF.\nref: ${id}`, keyboard(id, env));
   }
-  if (link) {
+  if (link && !(await pasteOpen(env, chat))) {
     const key = await startJob(env, 'tailor', jobUrl(link[0]));
     if (!key) return say(env, chat, BUSY);
     await dispatch(env, 'tailor', { url: link[0], chat, key });
     return say(env, chat, 'Got it. Reading the job page and tailoring your resume: about 1–2 minutes.');
   }
-  if (text.length > 300) {
-    const jd = text.slice(0, 20000), key = await startJob(env, 'tailor', 'jd:' + jd.replace(/\s+/g, ' '));
+  // Telegram splits a long paste into several messages (4096 characters each): join them into one JD.
+  const seq = await collect(env, chat, msg.message_id, text, !link && text.length > 300);
+  if (seq) {
+    await new Promise(r => setTimeout(r, PASTE_WAIT));
+    const whole = await take(env, chat, seq);
+    if (whole === null) return; // a later piece arrived; that one finishes the job
+    const jd = whole.slice(0, 20000), key = await startJob(env, 'tailor', 'jd:' + jd.replace(/\s+/g, ' '));
     if (!key) return say(env, chat, BUSY);
     await dispatch(env, 'tailor', { jd, chat, key });
     return say(env, chat, 'Got the job description. Tailoring your resume: about 1–2 minutes.');
@@ -212,18 +217,40 @@ async function startJob(env, type, what) {
 }
 
 /* ---------- locks (one Durable Object: strongly consistent, one request at a time) ---------- */
+const PASTE_WAIT = 3000; // ms of quiet after the last piece of a split paste
 const lockStub = env => env.LOCKS.get(env.LOCKS.idFromName('locks'));
 async function lock(env, k, ttl) {
   const r = await lockStub(env).fetch('https://locks/claim', { method: 'POST', body: JSON.stringify({ k, ttl }) });
   return (await r.text()) === '1';
 }
+const call = (env, path, body) => lockStub(env).fetch('https://locks/' + path, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+// Adds a piece to the chat's paste. start: this piece may begin a new paste. Returns its number, or 0 if not part of a paste.
+const collect = (env, chat, id, text, start) => call(env, 'collect', { chat, id, text, start });
+// The joined paste if no piece came after number seq (and clears it), else null.
+const take = (env, chat, seq) => call(env, 'take', { chat, seq });
+const pasteOpen = (env, chat) => call(env, 'open', { chat });
 const unlock = (env, k) => lockStub(env).fetch('https://locks/release', { method: 'POST', body: JSON.stringify({ k }) });
 
 export class Locks {
   constructor(state) { this.state = state; }
   async fetch(req) {
-    const { k, ttl } = await req.json(), st = this.state.storage, now = Date.now();
-    if (new URL(req.url).pathname === '/release') { await st.delete(k); return new Response('1'); }
+    const b = await req.json(), { k, ttl } = b, st = this.state.storage, now = Date.now(), path = new URL(req.url).pathname;
+    if (path === '/collect' || path === '/take' || path === '/open') {
+      const bk = 'paste:' + b.chat, buf = await st.get(bk);
+      const live = buf && now - buf.at < 10000;
+      if (path === '/open') return Response.json(!!live);
+      if (path === '/take') {
+        if (!buf || buf.seq !== b.seq) return Response.json(null);
+        await st.delete(bk);
+        return Response.json(buf.parts.sort((x, y) => x.id - y.id).map(x => x.text).join('\n'));
+      }
+      if (!live && !b.start) return Response.json(0);
+      const nb = live ? buf : { parts: [], seq: 0 };
+      nb.parts.push({ id: b.id, text: b.text }); nb.seq++; nb.at = now;
+      await st.put(bk, nb);
+      return Response.json(nb.seq);
+    }
+    if (path === '/release') { await st.delete(k); return new Response('1'); }
     const until = await st.get(k);
     if (until && until > now) return new Response('0');
     await st.put(k, now + ttl * 1000);
