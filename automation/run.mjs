@@ -179,3 +179,5 @@ try {
   if (chat && env.TG_TOKEN) await telegram('sendMessage', { chat_id: chat, text: '⚠️ ' + e.message }).catch(() => {});
   process.exitCode = 1;
 }
+// Free the job so the same link or button can be used again (the Worker ignores repeats while a job runs).
+if (/^[a-z]+-[a-f0-9]{32}$/.test(payload.key || '')) await worker('DELETE', '/job/' + payload.key).catch(() => {});

@@ -107,3 +107,4 @@ To test without Telegram: open GitHub → **Actions** → **Tailor resume (Teleg
 | "Could not start the GitHub workflow (401/403/404)" | The GitHub token is wrong or expired, or it lacks **Contents: Read and write** on this repo. |
 | "Got it…" but nothing comes after | GitHub → Actions → open the latest run to see which step failed. |
 | "Setup problem: the X secret is missing" | Add that secret in GitHub (step 5). |
+| "I'm already working on that job" | The same link, JD or PDF button is still running. It's free again as soon as that run ends (at most 15 minutes). Different jobs run side by side. |
