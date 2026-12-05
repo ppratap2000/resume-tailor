@@ -4,7 +4,7 @@
    - Keeps the base resume, extra details and drafts in KV, so nothing private is committed to the public repo.
 
    Secrets (wrangler secret put): TG_TOKEN, TG_SECRET, ALLOWED_CHAT_ID, GH_TOKEN, API_SECRET
-   Vars (wrangler.toml): GH_REPO, APP_URL, APP_ORIGIN.  KV binding: RT */
+   Vars (wrangler.toml): GH_REPO, APP_URL, APP_ORIGIN.  KV binding: RT.  Durable Object: LOCKS */
 
 const DAY = 86400, DRAFT_TTL = 14 * DAY;
 const JOB_TTL = 15 * 60; // a job counts as "in progress" for at most 15 min (the Action times out after 10)
@@ -22,12 +22,12 @@ const HELP = [
 ].join('\n');
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
     ORIGIN = url.origin;
     try {
       if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }), env);
-      if (p === '/telegram' && req.method === 'POST') return await telegram(req, env);
+      if (p === '/telegram' && req.method === 'POST') return await telegram(req, env, ctx);
       if (p.startsWith('/draft/') && req.method === 'GET') {
         const id = p.slice(7);
         const v = /^[a-f0-9]{32}$/.test(id) ? await env.RT.get('draft:' + id) : null;
@@ -39,7 +39,7 @@ export default {
       if (p === '/details' && req.method === 'GET') return new Response((await env.RT.get('details')) || '');
       if (p.startsWith('/job/') && req.method === 'DELETE') {
         const key = p.slice(5);
-        if (/^[a-z]+-[a-f0-9]{32}$/.test(key)) await env.RT.delete('job:' + key);
+        if (/^[a-z]+-[a-f0-9]{32}$/.test(key)) await unlock(env, 'job:' + key);
         return new Response('ok');
       }
       if (p === '/draft' && req.method === 'POST') {
@@ -54,23 +54,25 @@ export default {
 };
 
 /* ---------- Telegram webhook ---------- */
-async function telegram(req, env) {
+async function telegram(req, env, ctx) {
   if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.TG_SECRET) return new Response('forbidden', { status: 403 });
   const u = await req.json();
   const chat = u.callback_query ? u.callback_query.message?.chat?.id : u.message?.chat?.id;
   // Only the owner's chat is served; everyone else is ignored silently.
   if (!chat || String(chat) !== String(env.ALLOWED_CHAT_ID)) return new Response('ok');
   // Telegram re-delivers an update if it thinks we missed it: handle each update only once.
-  if (u.update_id !== undefined) {
-    if (await env.RT.get('upd:' + u.update_id)) return new Response('ok');
-    await env.RT.put('upd:' + u.update_id, '1', { expirationTtl: 3600 });
-  }
-  try {
-    if (u.callback_query) await onButton(env, u.callback_query, chat);
-    else if (u.message) await onMessage(env, u.message, chat);
-  } catch (e) {
-    await say(env, chat, '⚠️ ' + esc(e.message));
-  }
+  // (A Durable Object lock, not KV: KV is eventually consistent and caches "not found",
+  // so a quick re-delivery could pass a KV check and start a second run.)
+  if (u.update_id !== undefined && !(await lock(env, 'upd:' + u.update_id, 3600))) return new Response('ok');
+  // Answer Telegram at once and do the work afterwards: a slow reply makes Telegram re-send the update.
+  ctx.waitUntil((async () => {
+    try {
+      if (u.callback_query) await onButton(env, u.callback_query, chat);
+      else if (u.message) await onMessage(env, u.message, chat);
+    } catch (e) {
+      await say(env, chat, '⚠️ ' + esc(e.message)).catch(() => {});
+    }
+  })());
   return new Response('ok'); // always 200, or Telegram keeps retrying
 }
 
@@ -206,9 +208,35 @@ const BUSY = 'I’m already working on that job. The draft will arrive here in a
 async function startJob(env, type, what) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(type + '|' + what)));
   const key = type + '-' + [...h.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join('');
-  if (await env.RT.get('job:' + key)) return null;
-  await env.RT.put('job:' + key, '1', { expirationTtl: JOB_TTL });
-  return key;
+  return (await lock(env, 'job:' + key, JOB_TTL)) ? key : null;
+}
+
+/* ---------- locks (one Durable Object: strongly consistent, one request at a time) ---------- */
+const lockStub = env => env.LOCKS.get(env.LOCKS.idFromName('locks'));
+async function lock(env, k, ttl) {
+  const r = await lockStub(env).fetch('https://locks/claim', { method: 'POST', body: JSON.stringify({ k, ttl }) });
+  return (await r.text()) === '1';
+}
+const unlock = (env, k) => lockStub(env).fetch('https://locks/release', { method: 'POST', body: JSON.stringify({ k }) });
+
+export class Locks {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const { k, ttl } = await req.json(), st = this.state.storage, now = Date.now();
+    if (new URL(req.url).pathname === '/release') { await st.delete(k); return new Response('1'); }
+    const until = await st.get(k);
+    if (until && until > now) return new Response('0');
+    await st.put(k, now + ttl * 1000);
+    // Drop expired marks now and then so storage stays small.
+    if (!(await st.getAlarm())) await st.setAlarm(now + 3600 * 1000);
+    return new Response('1');
+  }
+  async alarm() {
+    const st = this.state.storage, now = Date.now(), old = [];
+    for (const [k, until] of await st.list()) if (until <= now) old.push(k);
+    for (let i = 0; i < old.length; i += 128) await st.delete(old.slice(i, i + 128));
+    if ((await st.list({ limit: 1 })).size) await st.setAlarm(now + 3600 * 1000);
+  }
 }
 // Same job, different link forms: LinkedIn search/collection links and /jobs/view/ links share the job id.
 function jobUrl(u) {
@@ -239,7 +267,7 @@ async function dispatch(env, type, payload) {
     headers: { Authorization: 'Bearer ' + env.GH_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'resume-tailor-relay', 'Content-Type': 'application/json' },
     body: JSON.stringify({ event_type: type, client_payload: payload })
   });
-  if (r.status !== 204 && payload.key) await env.RT.delete('job:' + payload.key);
+  if (r.status !== 204 && payload.key) await unlock(env, 'job:' + payload.key);
   if (r.status !== 204) throw new Error('Could not start the GitHub workflow (' + r.status + '). Check GH_TOKEN and GH_REPO.');
 }
 const tg = (env, method, body) => fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {
