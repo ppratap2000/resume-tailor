@@ -78,8 +78,10 @@ async function telegram(method, fields, file) {
 function keyboard(id) {
   const rows = [[
     { text: '📄 PDF · Modern', callback_data: `pdf:modern:${id}` },
-    { text: 'Executive', callback_data: `pdf:executive:${id}` },
-    { text: 'Minimal', callback_data: `pdf:minimal:${id}` }
+    { text: 'Executive', callback_data: `pdf:executive:${id}` }
+  ], [
+    { text: 'Minimal', callback_data: `pdf:minimal:${id}` },
+    { text: 'Compact', callback_data: `pdf:compact:${id}` }
   ]];
   if (env.APP_URL) rows.push([{ text: '✏️ Edit in app', url: `${env.APP_URL}#draft=${id}&w=${encodeURIComponent(need('WORKER_URL').replace(/\/$/, ''))}` }]);
   return { inline_keyboard: rows };

@@ -77,7 +77,7 @@ async function telegram(req, env, ctx) {
 }
 
 async function onButton(env, q, chat) {
-  const m = /^pdf:(modern|executive|minimal):([a-f0-9]{32})$/.exec(q.data || '');
+  const m = /^pdf:(modern|executive|minimal|compact):([a-f0-9]{32})$/.exec(q.data || '');
   if (!m) return tg(env, 'answerCallbackQuery', { callback_query_id: q.id });
   if (!(await env.RT.get('draft:' + m[2]))) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This draft has expired. Send the job link again.', show_alert: true });
@@ -282,8 +282,10 @@ async function saveDraft(env, d) {
 function keyboard(id, env) {
   const rows = [[
     { text: '📄 PDF · Modern', callback_data: `pdf:modern:${id}` },
-    { text: 'Executive', callback_data: `pdf:executive:${id}` },
-    { text: 'Minimal', callback_data: `pdf:minimal:${id}` }
+    { text: 'Executive', callback_data: `pdf:executive:${id}` }
+  ], [
+    { text: 'Minimal', callback_data: `pdf:minimal:${id}` },
+    { text: 'Compact', callback_data: `pdf:compact:${id}` }
   ]];
   if (env.APP_URL) rows.push([{ text: '✏️ Edit in app', url: `${env.APP_URL}#draft=${id}&w=${encodeURIComponent(ORIGIN)}` }]);
   return { inline_keyboard: rows };
