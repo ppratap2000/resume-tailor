@@ -280,7 +280,7 @@ const $ = id => document.getElementById(id);
 const LS = { get(k, d){ try { const v = localStorage.getItem('rt2_' + k); return v === null ? d : v; } catch(e) { return d; } }, set(k, v){ try { localStorage.setItem('rt2_' + k, v); } catch(e) {} } };
 
 /* shared logic lives in core.js */
-const { keywords, total, has, factsText, analysePrompt, tailorPrompt, EXTRACT, normUrl, readPage, THEMES, parseResume, fileNameFor, buildPdf } = RT;
+const { keywords, total, has, factsText, analysePrompt, tailorPrompt, EXTRACT, normUrl, readPage, THEMES, parseResume, fileNameFor, buildPdf, buildDocx } = RT;
 
 /* ---------- state ---------- */
 let analysisP = null, lastKey = null, mode = LS.get('mode', 'up'), have = new Set(JSON.parse(LS.get('have', '[]'))), kws = [], step = 1, analysis = null;
@@ -604,42 +604,6 @@ $('tCheck').onclick = () => {
 };
 
 /* ---------- export ---------- */
-function buildDocx(text, JSZip, themeKey){
-  const T = THEMES[themeKey] || THEMES.modern, B = parseResume(text);
-  const X = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const font = f => `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`;
-  const run = (t, o = {}) => `<w:r><w:rPr>${o.f ? font(o.f) : ''}${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.caps ? '<w:caps/>' : ''}${o.sp ? `<w:spacing w:val="${o.sp}"/>` : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.sz ? `<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${X(t)}</w:t></w:r>`;
-  const p = (runs, pPr = '') => `<w:p><w:pPr>${pPr}</w:pPr>${runs}</w:p>`;
-  const W = 11906, M = T.margin ? T.margin * 20 : 1000, MV = T.margin ? T.margin * 20 : 900, RT = W - 2 * M, jc = `<w:jc w:val="${T.nameAlign}"/>`, thick = T.rule === 'thick', J = T.justify ? '<w:jc w:val="both"/>' : '';
-  const rule = (pos, col, sz) => `<w:${pos} w:val="single" w:sz="${sz}" w:space="3" w:color="${col}"/>`;
-  const body = [], links = [];
-  const linkOf = x => /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(x) ? 'mailto:' + x : /^(https?:\/\/)?(www\.)?(linkedin\.com|github\.com|[\w-]+\.(dev|io|me|com|in|net|org|app)\/?)/i.test(x) && !/\s/.test(x) ? (/^https?:\/\//i.test(x) ? x : 'https://' + x) : null;
-  const linkRun = (x, o) => { const u = linkOf(x); if(!u) return run(x, o); links.push(u); return `<w:hyperlink r:id="rIdL${links.length}" w:history="1">${run(x, o)}</w:hyperlink>`; };
-  for(const b of B){
-    if(b.t === 'name') body.push(p(run(b.v, {f:T.head, b:1, sz:T.nameSz, c:T.accent, caps:T.nameCaps, sp:T.nameCaps ? 40 : 0}), `<w:pStyle w:val="Title"/>${jc}<w:spacing w:after="40"/>`));
-    else if(b.t === 'headline') body.push(p(run(b.v, {sz:thick ? 21 : 23, c:T.headlineColor || T.muted, i:T.headlineItalic}), `${jc}<w:spacing w:after="60"/>`));
-    else if(b.t === 'contact') body.push(p(b.v.map((x, i) => (i ? run('   |   ', {sz:19, c:'B8C0CA'}) : '') + linkRun(x, {sz:19, c:T.muted})).join(''), `${jc}<w:spacing w:after="${thick ? 60 : 160}"/>` + (T.rule === 'bottom' ? `<w:pBdr>${rule('bottom', T.accent, 12)}</w:pBdr>` : '')));
-    else if(b.t === 'head') body.push(p(run(b.v, {f:T.head, b:T.head !== 'Calibri Light', sz:T.headSz, c:T.accent, sp:T.headSpacing}), `<w:pStyle w:val="Heading1"/>` + (thick ? `<w:pBdr>${rule('bottom', T.ruleColor, 18)}</w:pBdr><w:spacing w:before="160" w:after="80"/>` : T.rule === 'bottom' ? `<w:pBdr>${rule('bottom', T.ruleColor, 6)}</w:pBdr>` : T.rule === 'both' ? `<w:pBdr>${rule('top', T.ruleColor, 4)}${rule('bottom', T.ruleColor, 4)}</w:pBdr><w:jc w:val="center"/>` : '')));
-    else if(b.t === 'bullet') body.push(p(run(b.v), '<w:pStyle w:val="ListBullet"/>' + J));
-    else if(b.t === 'role' && T.roleFirst === 'date') body.push(p(run([b.date, b.title, b.org].filter(Boolean).join('  |  '), {b:1}), '<w:keepNext/><w:spacing w:before="120" w:after="40"/>'));
-    else if(b.t === 'role') body.push(p(run(b.title, {b:1, c:T.ink, sz:22}) + (b.org ? run('  ·  ', {c:'9AA3AE', sz:22}) + run(b.org, {b:T.companyAccent, c:T.companyAccent ? T.accent : T.muted, sz:22}) : '') + '<w:r><w:tab/></w:r>' + run(b.date, {c:T.muted, sz:19}), `<w:tabs><w:tab w:val="right" w:pos="${RT}"/></w:tabs><w:keepNext/><w:spacing w:before="160" w:after="50"/>`));
-    else if(b.t === 'skill') body.push(p(run(b.k + ':  ', {b:1, c:T.accent}) + run(b.v), '<w:spacing w:after="50"/>'));
-    else body.push(p(run(b.v), J));
-  }
-  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="${W}" w:h="16838"/><w:pgMar w:top="${MV}" w:right="${M}" w:bottom="${MV}" w:left="${M}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr>${font(T.body)}<w:sz w:val="${T.bodySz}"/><w:szCs w:val="${T.bodySz}"/><w:color w:val="${T.ink}"/><w:lang w:val="en-IN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="${thick ? 40 : 60}" w:line="${Math.round(240 * (T.lineHeight || 1.1))}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${T.rule === 'none' ? 300 : 240}" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="45"/><w:ind w:left="340" w:hanging="230"/></w:pPr></w:style></w:styles>`;
-  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="340" w:hanging="230"/></w:pPr><w:rPr>${font('Calibri')}<w:color w:val="${T.accent}"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
-  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
-  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  const drels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${links.map((u, i) => `<Relationship Id="rIdL${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${X(u)}" TargetMode="External"/>`).join('')}</Relationships>`;
-  const nm = (B.find(b => b.t === 'name') || {v:'Resume'}).v;
-  const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${X(nm)} - Resume</dc:title><dc:creator>${X(nm)}</dc:creator></cp:coreProperties>`;
-  const z = new JSZip();
-  z.file('[Content_Types].xml', ct); z.file('_rels/.rels', rels); z.file('docProps/core.xml', core);
-  z.file('word/document.xml', doc); z.file('word/styles.xml', styles); z.file('word/numbering.xml', numbering); z.file('word/_rels/document.xml.rels', drels);
-  return z;
-}
 function previewNode(text, themeKey){
   const T = THEMES[themeKey] || THEMES.modern, B = parseResume(text), hex = c => '#' + c;
   const ff = f => f === 'Georgia' ? 'Georgia, "Times New Roman", serif' : f === 'Calibri Light' ? '"Calibri Light", Calibri, Carlito, "Segoe UI", sans-serif' : 'Calibri, Carlito, "Segoe UI", Arial, sans-serif';

@@ -1,6 +1,6 @@
 /* Resume Tailor automation, run by .github/workflows/tailor.yml.
    EVENT=tailor : job link or JD text -> tailored draft (+ ATS score) -> Telegram, with PDF buttons
-   EVENT=export : draft id + template -> Name_Company.pdf -> Telegram
+   EVENT=export : draft id + template + format -> Name_Company.pdf or .docx -> Telegram
    The repo is public and so are Actions logs: never print resume or JD text here. */
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -8,6 +8,7 @@ const RT = require('../core.js');
 const pdfMake = require('pdfmake/build/pdfmake');
 const vfs = require('pdfmake/build/vfs_fonts');
 pdfMake.vfs = vfs.pdfMake ? vfs.pdfMake.vfs : vfs;
+const JSZip = require('jszip');
 
 const env = process.env;
 const need = k => { if (!env[k]) throw new Error(`Setup problem: the ${k} secret is missing in GitHub.`); return env[k]; };
@@ -76,13 +77,8 @@ async function telegram(method, fields, file) {
   return j.result;
 }
 function keyboard(id) {
-  const rows = [[
-    { text: '📄 PDF · Modern', callback_data: `pdf:modern:${id}` },
-    { text: 'Executive', callback_data: `pdf:executive:${id}` }
-  ], [
-    { text: 'Minimal', callback_data: `pdf:minimal:${id}` },
-    { text: 'Compact', callback_data: `pdf:compact:${id}` }
-  ]];
+  const T = ['modern', 'executive', 'minimal', 'compact'], btn = (f, k) => ({ text: (f === 'pdf' ? '📄 PDF ' : '📝 Word ') + k[0].toUpperCase() + k.slice(1), callback_data: `${f}:${k}:${id}` });
+  const rows = ['pdf', 'doc'].flatMap(f => [[btn(f, T[0]), btn(f, T[1])], [btn(f, T[2]), btn(f, T[3])]]);
   if (env.APP_URL) rows.push([{ text: '✏️ Edit in app', url: `${env.APP_URL}#draft=${id}&w=${encodeURIComponent(need('WORKER_URL').replace(/\/$/, ''))}` }]);
   return { inline_keyboard: rows };
 }
@@ -145,7 +141,7 @@ async function tailor(p) {
   const list = (h, a) => a.length ? `\n\n<b>${h}</b>\n` + a.slice(0, 5).map(x => '• ' + esc(x).slice(0, 300)).join('\n') : '';
   let msg = `📄 <b>${esc(head)}</b>${draft.location ? ' (' + esc(draft.location) + ')' : ''}\nATS score: ${before} → <b>${draft.after}</b>`
     + list('What changed', draft.changes) + list('Prepare for these in interviews', draft.gaps)
-    + `\n\nRead the draft above. Then pick a PDF template, tap <b>Edit in app</b>, or reply to this message with your corrected full text.`
+    + `\n\nRead the draft above. Then pick a PDF or Word template, tap <b>Edit in app</b>, or reply to this message with your corrected full text.`
     + (draft.company ? '' : '\nCompany not found: send <code>/company Name</code> so the file is named correctly.')
     + `\nref: ${id}`;
   if (msg.length > 4000) msg = msg.slice(0, 3900) + `…\nref: ${id}`;
@@ -160,12 +156,15 @@ async function exportPdf(p) {
   const raw = await worker('GET', '/draft/' + p.id);
   if (!raw) throw new Error('That draft has expired. Send the job link again.');
   const d = JSON.parse(raw), theme = RT.THEMES[p.theme] ? p.theme : 'modern';
-  const data = await new Promise((resolve, reject) => {
-    try { pdfMake.createPdf(RT.buildPdf(d.resume, theme)).getBuffer(b => resolve(Buffer.from(b))); } catch (e) { reject(e); }
-  });
-  const name = RT.fileNameFor(d.resume, d.company, 'pdf');
-  await telegram('sendDocument', { chat_id: chat, caption: `${RT.THEMES[theme].label} template · ATS score ${d.jd ? RT.total(d.resume, RT.keywords(d.jd)).score : '–'}.` }, { data, name });
-  console.log('PDF sent');
+  const word = p.format === 'doc';
+  const data = word
+    ? await RT.buildDocx(d.resume, JSZip, theme).generateAsync({ type: 'nodebuffer' })
+    : await new Promise((resolve, reject) => {
+      try { pdfMake.createPdf(RT.buildPdf(d.resume, theme)).getBuffer(b => resolve(Buffer.from(b))); } catch (e) { reject(e); }
+    });
+  const name = RT.fileNameFor(d.resume, d.company, word ? 'docx' : 'pdf');
+  await telegram('sendDocument', { chat_id: chat, caption: `${RT.THEMES[theme].label} template${word ? ' · Word' : ''} · ATS score ${d.jd ? RT.total(d.resume, RT.keywords(d.jd)).score : '–'}.` }, { data, name });
+  console.log(word ? 'Word file sent' : 'PDF sent');
 }
 
 /* ---------- main ---------- */

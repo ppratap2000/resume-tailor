@@ -16,7 +16,7 @@ const HELP = [
   '2. Optional: <code>/details</code> followed by true facts that are not on your resume yet (skills, projects, certifications).',
   '3. Send a job link (LinkedIn or any job page). If the page can’t be read, paste the job description text instead.',
   '',
-  'You get a draft with its ATS score. Then tap a PDF template, tap <b>Edit in app</b>, or reply to the draft with your corrected text.',
+  'You get a draft with its ATS score. Then tap a PDF or Word template, tap <b>Edit in app</b>, or reply to the draft with your corrected text.',
   '',
   'Other commands: <code>/company Name</code> sets the company for the latest draft (used in the file name). <code>/myresume</code> shows your saved resume.'
 ].join('\n');
@@ -77,16 +77,16 @@ async function telegram(req, env, ctx) {
 }
 
 async function onButton(env, q, chat) {
-  const m = /^pdf:(modern|executive|minimal|compact):([a-f0-9]{32})$/.exec(q.data || '');
+  const m = /^(pdf|doc):(modern|executive|minimal|compact):([a-f0-9]{32})$/.exec(q.data || ''), kind = m && m[1] === 'doc' ? 'Word file' : 'PDF';
   if (!m) return tg(env, 'answerCallbackQuery', { callback_query_id: q.id });
-  if (!(await env.RT.get('draft:' + m[2]))) {
+  if (!(await env.RT.get('draft:' + m[3]))) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This draft has expired. Send the job link again.', show_alert: true });
     return;
   }
-  const key = await startJob(env, 'export', m[1] + ':' + m[2]);
-  if (!key) return tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Already making this PDF. It will arrive here shortly.' });
-  await dispatch(env, 'export', { id: m[2], theme: m[1], chat, key });
-  await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Making your PDF… about a minute.' });
+  const key = await startJob(env, 'export', m[1] + ':' + m[2] + ':' + m[3]);
+  if (!key) return tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: `Already making this ${kind}. It will arrive here shortly.` });
+  await dispatch(env, 'export', { id: m[3], theme: m[2], format: m[1], chat, key });
+  await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: `Making your ${kind}… about a minute.` });
 }
 
 async function onMessage(env, msg, chat) {
@@ -117,7 +117,7 @@ async function onMessage(env, msg, chat) {
     const base = baseId && JSON.parse((await env.RT.get('draft:' + baseId)) || 'null');
     if (!base) return say(env, chat, 'That draft has expired. Send the job link again.');
     const id = await saveDraft(env, { ...base, resume: text, edited: true });
-    return say(env, chat, `Got your edited version. Pick a template for the PDF.\nref: ${id}`, keyboard(id, env));
+    return say(env, chat, `Got your edited version. Pick a PDF or Word template.\nref: ${id}`, keyboard(id, env));
   }
   if (link && !(await pasteOpen(env, chat))) {
     const key = await startJob(env, 'tailor', jobUrl(link[0]));
@@ -160,7 +160,7 @@ async function command(env, chat, name, arg) {
     if (!arg) return say(env, chat, 'Send <code>/company Name</code>, for example <code>/company Google</code>.');
     d.company = arg.slice(0, 80);
     await env.RT.put('draft:' + id, JSON.stringify(d), { expirationTtl: DRAFT_TTL });
-    return say(env, chat, `Company set to <b>${esc(d.company)}</b> for the latest draft. Pick a template for the PDF.\nref: ${id}`, keyboard(id, env));
+    return say(env, chat, `Company set to <b>${esc(d.company)}</b> for the latest draft. Pick a PDF or Word template.\nref: ${id}`, keyboard(id, env));
   }
   return say(env, chat, HELP);
 }
@@ -280,13 +280,8 @@ async function saveDraft(env, d) {
   return id;
 }
 function keyboard(id, env) {
-  const rows = [[
-    { text: '📄 PDF · Modern', callback_data: `pdf:modern:${id}` },
-    { text: 'Executive', callback_data: `pdf:executive:${id}` }
-  ], [
-    { text: 'Minimal', callback_data: `pdf:minimal:${id}` },
-    { text: 'Compact', callback_data: `pdf:compact:${id}` }
-  ]];
+  const T = ['modern', 'executive', 'minimal', 'compact'], btn = (f, k) => ({ text: (f === 'pdf' ? '📄 PDF ' : '📝 Word ') + k[0].toUpperCase() + k.slice(1), callback_data: `${f}:${k}:${id}` });
+  const rows = ['pdf', 'doc'].flatMap(f => [[btn(f, T[0]), btn(f, T[1])], [btn(f, T[2]), btn(f, T[3])]]);
   if (env.APP_URL) rows.push([{ text: '✏️ Edit in app', url: `${env.APP_URL}#draft=${id}&w=${encodeURIComponent(ORIGIN)}` }]);
   return { inline_keyboard: rows };
 }
