@@ -1,0 +1,3 @@
+/* Compact: narrow margins, 9.5 pt justified body, thick black section rules,
+   blue headline, date-first role lines. Based on a one-page Word resume. */
+export default { label: 'Compact', note: 'Black text, blue headline, bold underlined sections, narrow margins. Fits the most on one page.', head: 'Calibri', body: 'Calibri', accent: '000000', ink: '000000', muted: '333333', headlineColor: '0C84C8', nameSz: 46, nameAlign: 'left', nameCaps: true, headSz: 23, headSpacing: 0, rule: 'thick', ruleColor: '000000', bodySz: 19, companyAccent: false, headlineItalic: false, justify: true, roleFirst: 'date', margin: 28, lineHeight: 1.1 };

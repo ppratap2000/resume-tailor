@@ -1,0 +1,98 @@
+/* Resume Tailor web app styles. */
+/* VOICE: a precise, calm work tool that feels like a shipped mobile app.
+   IDEA: a metro line with four stations: Your data, JD, Score, Tailor.
+   PICTURE: the active step itself; on the score step, a big score dial.
+   COLOUR and TYPE: white ground, metro red/blue/amber/green as status; Figtree 800 + Figtree.
+   LAYOUT: one step at a time, single column on phones, Back/Next fixed at the end of each step. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--panel:light-dark(#f4f6f9,#171b22);--line:light-dark(#d9dee6,#2a303b);--ink:light-dark(#111418,#eef1f5);--soft:light-dark(#4b5563,#a8b0bd);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0;text-wrap:balance}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(20px,3.5vw,44px) max(4vw,16px)}
+button,.btn{font:600 16px Figtree,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,.btn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.small{font-size:14px;color:var(--soft)}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--blue);border-radius:50%;display:inline-block;flex:none;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load{display:inline-flex;align-items:center;gap:10px;font-weight:600;color:var(--ink)}
+.skel{height:14px;border-radius:7px;margin:12px 0;background:linear-gradient(90deg,var(--line),var(--panel),var(--line));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+header h1{font-size:clamp(28px,4.5vw,44px)}
+header p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+details.set{background:var(--panel);border-radius:12px;padding:10px 14px;max-width:380px;width:100%}
+details.set summary{cursor:pointer;font-weight:600;min-height:28px}
+details.set label{display:block;font-size:14px;font-weight:600;margin-top:10px}
+input[type=text],input[type=password],input[type=email],input[type=tel]{width:100%;min-height:44px;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:0 12px;margin-top:4px}
+.metro{list-style:none;margin:28px 0 8px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:relative}
+.metro::before{content:"";position:absolute;left:12.5%;right:12.5%;top:13px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--red) 0 33%,var(--blue) 33% 66%,var(--green) 66%)}
+.metro button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:600;font-size:15px;text-align:center;position:relative}
+.metro button:focus-visible{outline:3px solid var(--blue);outline-offset:4px;border-radius:8px}
+.metro span{width:36px;height:36px;border-radius:50%;background:var(--bg);border:6px solid var(--line)}
+.metro .done span{border-color:var(--green);background:var(--green)}
+.metro .on span{border-color:var(--ink);background:var(--bg);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 35%,transparent)}
+.step{display:none;padding-top:24px}.step.on{display:block}
+.step>h2{font-size:clamp(26px,3.5vw,36px);margin-bottom:6px}
+.step>p.lead{color:var(--soft);margin:0 0 20px;max-width:65ch}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+textarea{width:100%;min-height:260px;resize:vertical;font:16px/1.5 Figtree,sans-serif;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.form label{font-size:14px;font-weight:600}
+.form .full{grid-column:1/-1}
+.form textarea{min-height:130px}
+@media(max-width:640px){.form{grid-template-columns:minmax(0,1fr)}}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:24px;flex-wrap:wrap}
+.note{margin:8px 0 0;font-size:14px;color:var(--soft)}
+.err{color:var(--red);font-weight:600}
+h3{font-size:20px;margin:22px 0 8px}
+.scoreGrid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:28px;align-items:start}
+@media(max-width:760px){.scoreGrid{grid-template-columns:minmax(0,1fr)}}
+.dial{background:var(--panel);border-radius:18px;padding:22px;text-align:center}
+.dial svg{width:min(240px,70vw);height:auto;display:block;margin:0 auto}
+.dial .verdict{font-weight:800;font-size:20px;margin-top:8px}
+.rows{display:grid;gap:12px}
+.row .lab{display:flex;justify-content:space-between;font-weight:600;font-size:15px}
+.row .lab b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:5px}
+.meter i{display:block;height:100%;width:0;transition:width .5s}
+.lag{list-style:none;padding:0;margin:0}
+.lag li{display:grid;grid-template-columns:74px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tag{font:800 12px Figtree,sans-serif;border-radius:6px;padding:4px 6px;text-align:center;align-self:start;color:#111418}
+.ok{background:var(--green);color:#fff}.warn{background:var(--amber)}.bad{background:var(--red);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{font:600 14px Figtree,sans-serif;min-height:36px;padding:4px 12px;border-radius:18px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.chip.hit{border-color:var(--green)}.chip.miss{border-color:var(--red);cursor:pointer}
+.chip.have{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 24%,var(--bg))}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--soft);font-weight:600}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;font-weight:600;color:var(--soft)}}
+#out{min-height:460px}
+.tpl{display:flex;gap:8px;flex-wrap:wrap}
+.tpl button[aria-checked=true]{background:var(--ink);color:var(--bg)}
+.pv{background:light-dark(#e9edf2,#252a33);border-radius:14px;padding:clamp(10px,3vw,28px);margin-top:12px;overflow-x:auto}
+.pv>div{min-width:560px}
+.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:700px){.lists{grid-template-columns:minmax(0,1fr)}}
+.lists ul{margin:6px 0 0;padding-left:20px}.lists li{margin-bottom:6px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.logs{margin-top:40px;background:var(--panel);border-radius:14px;padding:4px 18px}
+.logs summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:18px;flex-wrap:wrap}
+.logs summary .small{font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px 0 18px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--bg);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column}
+.stat b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:13px;color:var(--soft)}
+.dayrow{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,190px);gap:12px;align-items:center;padding:5px 0;font-size:14px}
+.dayrow .meter{margin:0}
+@media(max-width:560px){.dayrow{grid-template-columns:96px minmax(0,1fr)}.dayrow .small{grid-column:2}}
+.logs .scroll{overflow-x:auto;margin-top:8px}
+.logs td{font-size:14px;font-variant-numeric:tabular-nums}
+.logs .tag{white-space:nowrap}

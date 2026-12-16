@@ -1,0 +1,2 @@
+/* Minimal: black and grey, caps name, no rules, generous spacing. */
+export default { label: 'Minimal', note: 'Black and grey, generous spacing. Quiet and sharp.', head: 'Calibri Light', body: 'Calibri', accent: '111111', ink: '1E2229', muted: '6B7280', nameSz: 56, nameAlign: 'left', nameCaps: true, headSz: 19, headSpacing: 60, rule: 'none', ruleColor: 'CCCCCC', bodySz: 21, companyAccent: false, headlineItalic: false };

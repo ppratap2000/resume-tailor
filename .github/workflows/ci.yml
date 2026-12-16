@@ -1,0 +1,30 @@
+# Tests on every push and pull request: core logic, the bot runner and the Worker (with mocked
+# Telegram, GitHub and Gemini), plus a dry-run bundle of the Worker and a build of the web app.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Unit and integration tests
+        run: npm test
+      - name: Build web app
+        run: npm run build:site
+      - name: Bundle the Worker (dry run, no deploy)
+        working-directory: worker
+        run: npx --yes wrangler@4 deploy --dry-run --outdir dist

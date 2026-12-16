@@ -1,5 +1,5 @@
 name = "resume-tailor-relay"
-main = "worker.js"
+main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
@@ -25,6 +25,6 @@ new_sqlite_classes = ["Locks"]
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   TG_TOKEN         Telegram bot token from @BotFather
 #   TG_SECRET        any long random string (also used when setting the webhook)
-#   ALLOWED_CHAT_ID  your Telegram chat id
+#   ALLOWED_CHAT_ID  your Telegram chat id (or several, comma-separated; the first is the owner)
 #   GH_TOKEN         GitHub fine-grained token: this repo only, "Contents: Read and write"
 #   API_SECRET       any long random string (also saved as a GitHub Actions secret)

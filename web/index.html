@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a5cff">
+<title>Resume Tailor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="wrap">
+
+<header>
+<div>
+<h1>Resume Tailor</h1>
+<p>Get a JD-specific ATS score, see exactly where you fall short, then get a tailored resume that uses only true facts about you.</p>
+</div>
+<details class="set" id="setBox">
+<summary id="aiState">AI: checking…</summary>
+<div id="keyArea">
+<p class="small" style="margin:8px 0 0;color:var(--ink);font-weight:600" id="keyHelp"></p>
+<p class="small" style="margin:8px 0 0">Outside Claude, this app uses Google Gemini on its free tier. Get a free key at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. The key is saved only in this browser.</p>
+<label for="key">Gemini API key</label><input type="password" id="key" autocomplete="off" placeholder="AIza…">
+<label for="model">Model</label><input type="text" id="model" value="gemini-flash-latest">
+<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="saveKey">Save</button><button id="forget">Forget key</button></div>
+</div>
+</details>
+</header>
+<ol class="metro" aria-label="Steps">
+<li><button data-go="1" id="m1"><span></span>Your data</button></li>
+<li><button data-go="2" id="m2"><span></span>Job description</button></li>
+<li><button data-go="3" id="m3"><span></span>ATS score</button></li>
+<li><button data-go="4" id="m4"><span></span>Tailor</button></li>
+</ol>
+
+
+<section class="step on" id="s1" aria-labelledby="h1s">
+<h2 id="h1s">Your data</h2>
+<p class="lead">Upload your current resume, or fill in your details if you don’t have one. Then add anything true that isn’t on it yet: extra skills, achievements, certifications, side projects.</p>
+<div class="tabs" role="tablist">
+<button role="tab" id="tabUp" aria-selected="true">I have a resume</button>
+<button role="tab" id="tabForm" aria-selected="false">Fill my details</button>
+</div>
+<div id="paneUp">
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><label class="btn">Upload .pdf, .docx or .txt<input type="file" id="file" accept=".pdf,.docx,.txt"></label><button id="trySample">Try with sample data</button></div>
+<textarea id="resume" spellcheck="false" aria-label="Resume text" placeholder="Your resume text appears here after upload. You can also paste it."></textarea>
+<p class="note" id="fileNote"></p>
+<p class="note">Saved in this browser as your base resume. Every job you tailor for starts from it.</p>
+</div>
+<div id="paneForm" hidden>
+<div class="form">
+<div><label for="fName">Full name</label><input type="text" id="fName"></div>
+<div><label for="fRole">Current title</label><input type="text" id="fRole" placeholder="Senior Full Stack Developer"></div>
+<div><label for="fEmail">Email</label><input type="email" id="fEmail"></div>
+<div><label for="fPhone">Phone</label><input type="tel" id="fPhone" placeholder="+91 98765 43210"></div>
+<div><label for="fLi">LinkedIn URL</label><input type="text" id="fLi" placeholder="linkedin.com/in/…"></div>
+<div><label for="fLoc">City</label><input type="text" id="fLoc"></div>
+<div class="full"><label for="fSkills">Skills (comma separated)</label><input type="text" id="fSkills" placeholder="React, Node.js, TypeScript, LangChain, PostgreSQL"></div>
+<div class="full"><label for="fExp">Experience: one block per job. Title, company, dates, then a line per achievement starting with “-”</label><textarea id="fExp" placeholder="Senior Associate, Publicis Sapient | Jan 2021 – Present&#10;- Built …&#10;- Reduced … by 40%"></textarea></div>
+<div class="full"><label for="fProj">Projects (optional)</label><textarea id="fProj"></textarea></div>
+<div><label for="fEdu">Education</label><input type="text" id="fEdu" placeholder="B.Tech, Computer Science, VTU | 2019"></div>
+<div><label for="fCert">Certifications (optional)</label><input type="text" id="fCert"></div>
+</div>
+</div>
+<h3>Additional details (optional)</h3>
+<p class="note" style="margin-top:0">True facts that aren’t on your resume. The tailoring step may use them; the score counts only what’s on the resume.</p>
+<textarea id="extra" style="min-height:120px" placeholder="e.g. Built RAG chatbot with pgvector in a hackathon; know Python; AWS Cloud Practitioner (2024); led migration to Next.js"></textarea>
+<div class="nav"><span></span><button class="primary" data-go="2">Next: job description</button></div>
+<p class="note err" id="e1" aria-live="polite"></p>
+</section>
+
+<section class="step" id="s2" aria-labelledby="h2s">
+<h2 id="h2s">Job description</h2>
+<p class="lead">Paste the job link (LinkedIn or any job page) and fetch the JD, or paste the full JD text below.</p>
+<label for="jdUrl" style="font-size:14px;font-weight:600">Job link</label>
+<div class="bar" style="margin:4px 0 6px"><input type="url" id="jdUrl" placeholder="https://www.linkedin.com/jobs/view/…" style="flex:1 1 320px;margin:0;min-height:44px;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:0 12px"><button class="primary" id="fetchJd">Fetch JD</button></div>
+<label class="small" style="display:inline-flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="autoTailor"> Tailor my resume automatically after fetching</label>
+<p class="note" id="fetchNote" aria-live="polite"></p>
+<details class="small" style="margin:6px 0 14px"><summary style="cursor:pointer">LinkedIn blocked? Use the bookmarklet</summary>
+<p style="margin:6px 0">Drag this link to your bookmarks bar: <a id="bmk" href="#" style="font-weight:800">→ Resume Tailor</a>. Then open any job on LinkedIn (signed in), click the bookmark, and this app opens with the JD filled in.</p></details>
+<label for="company" style="font-size:14px;font-weight:600">Company name (used in the PDF file name)</label>
+<input type="text" id="company" placeholder="e.g. Google" style="margin-bottom:14px">
+<textarea id="jd" spellcheck="false" aria-label="Job description" style="min-height:320px" placeholder="Paste the job description here"></textarea>
+<div class="nav"><button data-go="1">Back</button><button class="primary" id="check">Check ATS score</button></div>
+<p class="note err" id="e2" aria-live="polite"></p>
+</section>
+
+<section class="step" id="s3" aria-labelledby="h3s">
+<h2 id="h3s">ATS score for this JD</h2>
+<p class="lead">Your score is calculated on this device from what an ATS can read in your resume text.</p>
+<div class="scoreGrid">
+<div class="dial"><svg viewBox="0 0 200 200" aria-label="ATS score" role="img"><circle cx="100" cy="100" r="82" fill="none" stroke="var(--line)" stroke-width="18"/><circle id="arc" cx="100" cy="100" r="82" fill="none" stroke="var(--red)" stroke-width="18" stroke-linecap="round" stroke-dasharray="0 516" transform="rotate(-90 100 100)"/><text id="scoreTxt" x="100" y="114" text-anchor="middle" font-size="52" font-weight="800" fill="var(--ink)" font-family="Figtree">–</text></svg>
+<div class="verdict" id="verdict"></div><p class="small" id="verdictNote" style="margin:6px 0 0"></p><p class="small" id="potential" style="margin:10px 0 0;font-weight:600;color:var(--ink)"></p></div>
+<div class="rows" id="rows"></div>
+</div>
+<h3>Where you’re lagging</h3>
+<ul class="lag" id="lag"></ul>
+<h3>JD keywords</h3>
+<p class="note" style="margin-top:0">Green: on your resume. Red: missing. Tap a red term only if you genuinely have that skill (it turns amber), and the tailoring step can add it.</p>
+<div class="chips" id="chips"></div>
+<h3>Requirement by requirement</h3>
+<p class="note" id="aiNote" style="margin-top:0">AI checks each JD requirement against your experience.</p>
+<div id="reqBox"></div>
+<div class="more">
+<h3>Add more details and re-check</h3>
+<p class="note" style="margin-top:0">Fill the gaps above with anything true you left out: skills, tools, projects, results with numbers. Then re-check.</p>
+<textarea id="extra2" style="min-height:140px" aria-label="Additional details" placeholder="e.g. Used AWS Lambda and S3 for file processing at Infosys; built CI/CD pipelines with GitHub Actions"></textarea>
+<div class="bar"><button class="primary" id="recheck">Re-check score</button><span class="small" id="recheckNote" aria-live="polite"></span></div>
+</div>
+<div class="nav"><button data-go="2">Back</button><button class="primary" data-go="4">Next: tailor my resume</button></div>
+</section>
+
+<section class="step" id="s4" aria-labelledby="h4s">
+<h2 id="h4s">Tailored resume</h2>
+<p class="lead">This keeps your companies, titles, dates and numbers as they are. It rewrites the summary, uses the JD’s wording where your experience genuinely matches, and puts the most relevant skills and bullets first. The output is single-column plain text with standard headings, the format ATS parsers read best.</p>
+<div class="bar"><button class="primary" id="go">Tailor my resume</button><span id="status" aria-live="polite" class="small"></span></div>
+<textarea id="out" aria-label="Tailored resume, editable" placeholder="Your tailored resume appears here. You can edit it."></textarea>
+<h3>Choose a template</h3>
+<div class="tpl" id="tpl" role="radiogroup" aria-label="Resume template"></div>
+<p class="note" id="tplNote" style="margin-top:6px"></p>
+<div class="pv" id="pv"><p class="small" style="text-align:center;margin:40px 0">Your formatted resume preview appears here after tailoring.</p></div>
+<div class="bar"><label class="small" style="display:inline-flex;gap:8px;align-items:center;color:var(--ink);font-weight:600"><input type="checkbox" id="reviewed" disabled> I’ve read every line and it’s accurate</label><button class="primary" id="dlPdf" disabled>Export PDF</button><span class="small" id="pdfName"></span></div>
+<div class="bar"><button id="copy" disabled>Copy text</button><button id="dlDoc" disabled class="primary">Download Word (.docx)</button><button id="dlTxt" disabled>Download .txt</button><span class="small" id="dlNote"></span></div>
+<p class="small" id="after"></p>
+<div class="lists">
+<div><h3>What changed</h3><ul id="changes"><li class="small">Nothing yet.</li></ul></div>
+<div><h3>Prepare for these in interviews</h3><ul id="gaps"><li class="small">JD requirements you can’t honestly claim will show here.</li></ul></div>
+</div>
+<div class="bar" style="margin-top:28px"><button class="primary" id="tCheck" disabled>Check ATS score of tailored resume</button><span class="small" id="tCheckNote"></span></div>
+<div id="tRes" hidden>
+<h3>Tailored resume: ATS score</h3>
+<div class="scoreGrid">
+<div class="dial"><svg viewBox="0 0 200 200" aria-label="ATS score of tailored resume" role="img"><circle cx="100" cy="100" r="82" fill="none" stroke="var(--line)" stroke-width="18"/><circle id="tarc" cx="100" cy="100" r="82" fill="none" stroke="var(--red)" stroke-width="18" stroke-linecap="round" stroke-dasharray="0 516" transform="rotate(-90 100 100)"/><text id="tscoreTxt" x="100" y="114" text-anchor="middle" font-size="52" font-weight="800" fill="var(--ink)" font-family="Figtree">–</text></svg>
+<div class="verdict" id="tverdict"></div><p class="small" id="tverdictNote" style="margin:6px 0 0"></p></div>
+<div class="rows" id="trows"></div>
+</div>
+<h3>Still lagging</h3>
+<ul class="lag" id="tlag"></ul>
+<h3>JD keywords</h3>
+<div class="chips" id="tchips"></div>
+<h3>Requirement by requirement</h3>
+<p class="note" id="tAiNote" style="margin-top:0"></p>
+<div id="tReqBox"></div>
+</div>
+<div class="nav"><button data-go="3">Back to score</button><button data-go="2">Try another JD</button></div>
+</section>
+
+<details class="logs" id="logBox">
+<summary>API logs and usage <span class="small" id="logSum"></span></summary>
+<div class="stats" id="logStats"></div>
+<h3 style="margin-top:4px">Requests per day, last 7 days</h3>
+<div id="logDays"></div>
+<div class="bar"><button id="logCsv">Download logs (.csv)</button><button id="logClear">Clear logs</button><a href="https://aistudio.google.com/usage" class="small">Your full Gemini usage and limits in AI Studio</a></div>
+<h3>Recent requests</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>Action</th><th>Model</th><th>Status</th><th>Time taken</th><th>Tokens in / out</th><th>Error</th></tr></thead><tbody id="logRows"></tbody></table></div>
+<p class="small">These logs cover AI requests made from this browser only, and they’re stored here too. Your official quota, rate limits and usage across all devices are in AI Studio. Claude requests are logged as well, but Claude doesn’t report token counts.</p>
+</details>
+<p class="small" style="margin-top:24px">Your data stays in this browser. It leaves only when you run the AI steps, and then it goes to Claude, or to Google Gemini if you’re using your own key. Read every line before you submit: you have to defend all of it in an interview.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

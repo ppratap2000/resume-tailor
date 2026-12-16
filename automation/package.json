@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "description": "Telegram + GitHub Actions automation for Resume Tailor",
-  "scripts": { "start": "node run.mjs" },
-  "dependencies": { "pdfmake": "0.2.10" }
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "jszip": "3.10.1",
+    "pdfmake": "0.2.10"
+  }
 }

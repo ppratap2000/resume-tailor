@@ -1,6 +1,6 @@
 # Telegram bot automation: started by the Cloudflare Worker (repository_dispatch),
 # or by hand from the Actions tab for testing. Logs of a public repo are public:
-# run.mjs never prints resume or JD text, and all keys come from secrets.
+# the runner (automation/src) never prints resume or JD text, and all keys come from secrets.
 name: Tailor resume (Telegram bot)
 
 on:
@@ -36,7 +36,7 @@ jobs:
         run: npm ci --omit=dev --no-audit --no-fund
         working-directory: automation
       - name: Run
-        run: node automation/run.mjs
+        run: node automation/src/index.js
         env:
           EVENT: ${{ github.event_name == 'workflow_dispatch' && 'tailor' || github.event.action }}
           PAYLOAD: ${{ github.event_name == 'workflow_dispatch' && toJSON(github.event.inputs) || toJSON(github.event.client_payload) }}
