@@ -1,0 +1,2 @@
+/* Modern: navy accent, sans-serif, rule under the header. */
+export default { label: 'Modern', note: 'Navy accent, clean sans-serif. Best all-rounder for tech roles.', head: 'Calibri', body: 'Calibri', accent: '1F3A5F', ink: '1E2229', muted: '5F6B7A', nameSz: 52, nameAlign: 'left', nameCaps: false, headSz: 21, headSpacing: 30, rule: 'bottom', ruleColor: '1F3A5F', bodySz: 21, companyAccent: true, headlineItalic: false };

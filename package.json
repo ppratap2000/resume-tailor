@@ -1,0 +1,17 @@
+{
+  "name": "resume-tailor",
+  "private": true,
+  "type": "module",
+  "description": "Tailors a resume to a job from one Telegram message. Web app, Cloudflare Worker relay and GitHub Actions runner sharing one core.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test",
+    "build:site": "node scripts/build-site.mjs",
+    "dev": "node scripts/build-site.mjs && node scripts/serve.mjs _site 8080",
+    "deploy:worker": "cd worker && npx wrangler deploy"
+  },
+  "devDependencies": {
+    "jszip": "3.10.1",
+    "pdfmake": "0.2.10"
+  }
+}

@@ -3,14 +3,14 @@
 What you get: send a job link to your own Telegram bot. About 1–2 minutes later it replies with:
 
 - the tailored draft (.txt) and its ATS score;
-- buttons to get the PDF (`YourName_Company.pdf`) in one of three templates, or to edit the draft in the app first.
+- buttons to get the resume as a PDF or Word file (`YourName_Company.pdf` / `.docx`) in one of four templates, or to edit the draft in the app first.
 
 ```text
-Telegram ──▶ Cloudflare Worker (worker/) ──▶ GitHub Action (.github/workflows/tailor.yml + automation/run.mjs)
+Telegram ──▶ Cloudflare Worker (worker/) ──▶ GitHub Action (.github/workflows/tailor.yml + automation/src/)
                  stores resume + drafts          reads the JD, tailors with Gemini, makes the PDF, replies in Telegram
 ```
 
-You need: a Telegram account, a free Cloudflare account, a Gemini API key and Node.js 18+ on your PC.
+You need: a Telegram account, a free Cloudflare account, a Gemini API key and Node.js 20+ on your PC.
 
 ## 1. Create the bot
 
@@ -45,7 +45,7 @@ Paste the `id` it prints into `wrangler.toml` (replace `PASTE_KV_NAMESPACE_ID_HE
 ```sh
 npx wrangler secret put TG_TOKEN          # bot token
 npx wrangler secret put TG_SECRET         # random secret 1
-npx wrangler secret put ALLOWED_CHAT_ID   # your chat id
+npx wrangler secret put ALLOWED_CHAT_ID   # your chat id; for more users: 111,222 (the first is the owner)
 npx wrangler secret put GH_TOKEN          # GitHub fine-grained token
 npx wrangler secret put API_SECRET        # random secret 2
 npx wrangler deploy
@@ -95,7 +95,7 @@ To test without Telegram: open GitHub → **Actions** → **Tailor resume (Teleg
 
 - **Your data:** your resume and drafts live in your Cloudflare KV, never in the repo. Drafts expire after 14 days.
   Anyone who has a draft's link can open that draft, because the 32-character id works as a password. Don't share those links.
-- **Public logs:** this repo is public, so its Actions logs are public. `run.mjs` only logs step names, never resume or JD text. Keys are stored as secrets and GitHub hides them in logs.
+- **Public logs:** this repo is public, so its Actions logs are public. The runner only logs step names, never resume or JD text. Keys are stored as secrets and GitHub hides them in logs.
 - **Who can use the bot:** only your chat id. Messages from anyone else are ignored.
 - **Free limits:** GitHub Actions has no minute limit on public repos. The Cloudflare free plan allows 100k requests and 1,000 KV writes a day. Gemini's free tier has per-minute limits: the bot waits and retries, then tells you to try later.
 

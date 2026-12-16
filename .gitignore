@@ -2,3 +2,6 @@ automation/node_modules/
 worker/.wrangler/
 worker/node_modules/
 .dev.vars
+_site/
+node_modules/
+worker/dist/

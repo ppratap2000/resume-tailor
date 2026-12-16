@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Telegram + GitHub Actions automation for Resume Tailor",
   "scripts": {
-    "start": "node run.mjs"
+    "start": "node src/index.js"
   },
   "dependencies": {
     "jszip": "3.10.1",

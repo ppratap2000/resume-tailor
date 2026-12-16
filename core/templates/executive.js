@@ -1,0 +1,2 @@
+/* Executive: serif headings, centred name, thin rules above and below each heading. */
+export default { label: 'Executive', note: 'Serif headings, centred name, deep green. Polished and senior.', head: 'Georgia', body: 'Calibri', accent: '1D4D3F', ink: '1E2229', muted: '5F6B7A', nameSz: 50, nameAlign: 'center', nameCaps: false, headSz: 21, headSpacing: 40, rule: 'both', ruleColor: '9AA5A0', bodySz: 21, companyAccent: false, headlineItalic: true };
