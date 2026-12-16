@@ -85,7 +85,9 @@ async function readPage(url){
 const THEMES = {
   modern: { label: 'Modern', note: 'Navy accent, clean sans-serif. Best all-rounder for tech roles.', head: 'Calibri', body: 'Calibri', accent: '1F3A5F', ink: '1E2229', muted: '5F6B7A', nameSz: 52, nameAlign: 'left', nameCaps: false, headSz: 21, headSpacing: 30, rule: 'bottom', ruleColor: '1F3A5F', bodySz: 21, companyAccent: true, headlineItalic: false },
   executive: { label: 'Executive', note: 'Serif headings, centred name, deep green. Polished and senior.', head: 'Georgia', body: 'Calibri', accent: '1D4D3F', ink: '1E2229', muted: '5F6B7A', nameSz: 50, nameAlign: 'center', nameCaps: false, headSz: 21, headSpacing: 40, rule: 'both', ruleColor: '9AA5A0', bodySz: 21, companyAccent: false, headlineItalic: true },
-  minimal: { label: 'Minimal', note: 'Black and grey, generous spacing. Quiet and sharp.', head: 'Calibri Light', body: 'Calibri', accent: '111111', ink: '1E2229', muted: '6B7280', nameSz: 56, nameAlign: 'left', nameCaps: true, headSz: 19, headSpacing: 60, rule: 'none', ruleColor: 'CCCCCC', bodySz: 21, companyAccent: false, headlineItalic: false }
+  minimal: { label: 'Minimal', note: 'Black and grey, generous spacing. Quiet and sharp.', head: 'Calibri Light', body: 'Calibri', accent: '111111', ink: '1E2229', muted: '6B7280', nameSz: 56, nameAlign: 'left', nameCaps: true, headSz: 19, headSpacing: 60, rule: 'none', ruleColor: 'CCCCCC', bodySz: 21, companyAccent: false, headlineItalic: false },
+  /* Compact: narrow margins, 9.5 pt justified body, thick black section rules, blue headline, date-first role lines. */
+  compact: { label: 'Compact', note: 'Black text, blue headline, bold underlined sections, narrow margins. Fits the most on one page.', head: 'Calibri', body: 'Calibri', accent: '000000', ink: '000000', muted: '333333', headlineColor: '0C84C8', nameSz: 46, nameAlign: 'left', nameCaps: true, headSz: 23, headSpacing: 0, rule: 'thick', ruleColor: '000000', bodySz: 19, companyAccent: false, headlineItalic: false, justify: true, roleFirst: 'date', margin: 28, lineHeight: 1.1 }
 };
 const HEADS = /^(SUMMARY|PROFILE|PROFESSIONAL SUMMARY|SKILLS|TECHNICAL SKILLS|CORE SKILLS|EXPERIENCE|WORK EXPERIENCE|PROFESSIONAL EXPERIENCE|PROJECTS|KEY PROJECTS|EDUCATION|CERTIFICATIONS|ACHIEVEMENTS|AWARDS|PUBLICATIONS|LANGUAGES)$/;
 const isContact = l => /@|\+?\d[\d\s-]{8,}|linkedin|github|\|/i.test(l);
@@ -124,30 +126,31 @@ function fileNameFor(text, company, ext){
 }
 const linkOf = x => /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(x) ? 'mailto:' + x : /^(https?:\/\/)?(www\.)?(linkedin\.com|github\.com|[\w-]+\.(dev|io|me|com|in|net|org|app)\/?)/i.test(x) && !/\s/.test(x) ? (/^https?:\/\//i.test(x) ? x : 'https://' + x) : null;
 function buildPdf(text, themeKey){
-  const T = THEMES[themeKey] || THEMES.modern, B = parseResume(text), hex = c => '#' + c, W = 595.28 - 80;
+  const T = THEMES[themeKey] || THEMES.modern, B = parseResume(text), hex = c => '#' + c, MX = T.margin || 40, MY = T.margin || 36, W = 595.28 - 2 * MX, J = T.justify ? 'justify' : undefined, thick = T.rule === 'thick';
   const line = (col, w, m) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: W, y2: 0, lineWidth: w, lineColor: hex(col) }], margin: m });
   const content = []; let ul = null, nm = 'Resume';
   for(const b of B){
     if(b.t !== 'bullet') ul = null;
     if(b.t === 'name'){ nm = b.v; content.push({ text: T.nameCaps ? b.v.toUpperCase() : b.v, fontSize: T.nameSz / 2, bold: true, color: hex(T.accent), alignment: T.nameAlign, characterSpacing: T.nameCaps ? 2 : 0, margin: [0, 0, 0, 3] }); }
-    else if(b.t === 'headline') content.push({ text: b.v, fontSize: 11.5, color: hex(T.muted), italics: T.headlineItalic, alignment: T.nameAlign, margin: [0, 0, 0, 3] });
+    else if(b.t === 'headline') content.push({ text: b.v, fontSize: thick ? 10.5 : 11.5, color: hex(T.headlineColor || T.muted), italics: T.headlineItalic, alignment: T.nameAlign, margin: [0, 0, 0, 3] });
     else if(b.t === 'contact'){
       const parts = []; b.v.forEach((x, i) => { if(i) parts.push({ text: '   |   ', color: '#B8C0CA' }); const u = linkOf(x); parts.push(u ? { text: x, link: u } : { text: x }); });
-      content.push({ text: parts, fontSize: 9.5, color: hex(T.muted), alignment: T.nameAlign, margin: [0, 0, 0, T.rule === 'bottom' ? 6 : 8] });
+      content.push({ text: parts, fontSize: 9.5, color: hex(T.muted), alignment: T.nameAlign, margin: [0, 0, 0, T.rule === 'bottom' ? 6 : thick ? 2 : 8] });
       if(T.rule === 'bottom') content.push(line(T.accent, 1.5, [0, 0, 0, 2]));
     }
     else if(b.t === 'head'){
-      const top = T.rule === 'none' ? 14 : 11;
+      const top = T.rule === 'none' ? 14 : thick ? 8 : 11;
       if(T.rule === 'both') content.push(line(T.ruleColor, 0.5, [0, top, 0, 3]));
       content.push({ text: b.v, fontSize: T.headSz / 2, bold: T.head !== 'Calibri Light', color: hex(T.accent), characterSpacing: T.headSpacing / 20, alignment: T.rule === 'both' ? 'center' : 'left', margin: [0, T.rule === 'both' ? 0 : top, 0, 3] });
-      if(T.rule !== 'none') content.push(line(T.ruleColor, T.rule === 'both' ? 0.5 : 0.75, [0, 0, 0, 5]));
+      if(T.rule !== 'none') content.push(line(T.ruleColor, T.rule === 'both' ? 0.5 : thick ? 2.25 : 0.75, [0, thick ? 1 : 0, 0, thick ? 4 : 5]));
     }
-    else if(b.t === 'bullet'){ if(!ul){ ul = { ul: [], markerColor: hex(T.accent), margin: [0, 0, 0, 2] }; content.push(ul); } ul.ul.push({ text: b.v, margin: [0, 0, 0, 2] }); }
+    else if(b.t === 'bullet'){ if(!ul){ ul = { ul: [], markerColor: hex(T.accent), margin: [0, 0, 0, 2] }; content.push(ul); } ul.ul.push({ text: b.v, alignment: J, margin: [0, 0, 0, thick ? 1.5 : 2] }); }
+    else if(b.t === 'role' && T.roleFirst === 'date') content.push({ text: [b.date, b.title, b.org].filter(Boolean).join('  |  '), bold: true, margin: [0, 6, 0, 2] });
     else if(b.t === 'role') content.push({ columns: [{ width: '*', text: [{ text: b.title, bold: true }].concat(b.org ? [{ text: '  ·  ', color: '#9AA3AE' }, { text: b.org, bold: T.companyAccent, color: hex(T.companyAccent ? T.accent : T.muted) }] : []), fontSize: 11 }, { width: 'auto', text: b.date, fontSize: 9.5, color: hex(T.muted), margin: [0, 1, 0, 0] }], columnGap: 12, margin: [0, 7, 0, 2] });
     else if(b.t === 'skill') content.push({ text: [{ text: b.k + ':  ', bold: true, color: hex(T.accent) }, b.v], margin: [0, 0, 0, 2] });
-    else content.push({ text: b.v, margin: [0, 0, 0, 3] });
+    else content.push({ text: b.v, alignment: J, margin: [0, 0, 0, 3] });
   }
-  return { pageSize: 'A4', pageMargins: [40, 36, 40, 36], content, defaultStyle: { fontSize: 10.5, color: hex(T.ink), lineHeight: 1.15, fontFeatures: { liga: false, clig: false } }, info: { title: nm + ' - Resume', author: nm } };
+  return { pageSize: 'A4', pageMargins: [MX, MY, MX, MY], content, defaultStyle: { fontSize: T.bodySz / 2, color: hex(T.ink), lineHeight: T.lineHeight || 1.15, fontFeatures: { liga: false, clig: false } }, info: { title: nm + ' - Resume', author: nm } };
 }
 
 return { DICT, SYN, keywords, kwScore, audit, total, has, factsText, analysePrompt, tailorPrompt, EXTRACT, normUrl, readPage, THEMES, parseResume, clean, fileNameFor, linkOf, buildPdf };

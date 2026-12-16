@@ -13,6 +13,15 @@ APP_ORIGIN = "https://ppratap2000.github.io"
 binding = "RT"
 id = "60ec10c549bb4e3cb4e0872208414aea"
 
+# Locks for "one run per job" (strongly consistent, unlike KV). Free plan: SQLite-backed.
+[[durable_objects.bindings]]
+name = "LOCKS"
+class_name = "Locks"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Locks"]
+
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   TG_TOKEN         Telegram bot token from @BotFather
 #   TG_SECRET        any long random string (also used when setting the webhook)
